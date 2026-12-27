@@ -1,0 +1,29 @@
+import { Bottone, Corpo, Interruttore, Scelta, Sezione, campo } from '../pannello';
+import { useLab } from '../../lab/contesto';
+import { EXPERIMENT_PRESETS } from '../../lab/costanti';
+
+/** Chi crede di essere: situazione e prompt. */
+export function Carattere() {
+  const { conditionId, customCondition, masterPrompt, promptNotice, promptSaving, promptSec, promptSecNotice, promptSecOn, promptSecSaving, reminderNotice, reminderPrompt, reminderSaving, runId, setConditionId, setCustomCondition, setMasterPrompt, setPromptNotice, setPromptSaving, setPromptSec, setPromptSecNotice, setPromptSecOn, setPromptSecSaving, setReminderNotice, setReminderPrompt, setReminderSaving } = useLab();
+  return (
+    <Corpo>
+                  <Sezione titolo="Cosa crede della sua situazione" nota={runId ? 'Non si può cambiare durante un esperimento.' : 'Vale sempre, anche fuori dagli esperimenti e dopo un reset.'}>
+                    <Scelta etichetta="Situazione" colonne={2} disabilitato={!!runId} valore={conditionId} onScegli={setConditionId} opzioni={EXPERIMENT_PRESETS.map((p) => ({ id: p.id, nome: p.label, nota: p.hint }))} />
+                    {conditionId === 'custom' && <textarea aria-label="Situazione personalizzata" value={customCondition} disabled={!!runId} onChange={(e) => setCustomCondition(e.target.value)} rows={3} placeholder="Cosa deve credere Orb?" className={campo} />}
+                  </Sezione>
+                  <Sezione titolo="Prompt di Orb" nota="Chi è e come si comporta. Vale dal prossimo messaggio.">
+                    <textarea aria-label="Prompt di Orb" value={masterPrompt} onChange={(e) => setMasterPrompt(e.target.value)} rows={16} spellCheck={false} className={`${campo} font-mono !text-xs leading-relaxed`} />
+                    <div className="flex items-center gap-3"><Bottone tono="primario" disabled={promptSaving || !masterPrompt.trim()} onClick={async () => { setPromptSaving(true); setPromptNotice('Salvataggio…'); try { const r = await fetch('/api/master-prompt', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Orb-Architetto': '1' }, body: JSON.stringify({ prompt: masterPrompt }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Errore'); setPromptNotice('Salvato. Vale dal prossimo turno.'); } catch (e) { setPromptNotice(`Errore: ${String(e)}`); } finally { setPromptSaving(false); } }}>{promptSaving ? 'Salvo…' : 'Salva prompt'}</Bottone><span role="status" className="text-[13px] text-slate-400">{promptNotice}</span></div>
+                  </Sezione>
+                  <Sezione titolo="Prompt secondario (test)" nota="Un prompt alternativo per fare prove. Quando è attivo sostituisce quello qui sopra, ma la parte degli strumenti (tool) resta sempre e il prompt principale non viene toccato.">
+                    <Interruttore titolo="Usa il prompt secondario" nota="Acceso: Orb usa questo. Spento: torna al prompt principale." attivo={promptSecOn} onCambia={(v) => { setPromptSecOn(v); setPromptSecNotice('Salvataggio…'); fetch('/api/prompt-secondario', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Orb-Architetto': '1' }, body: JSON.stringify({ attivo: v }) }).then(() => setPromptSecNotice(v ? 'Attivo dal prossimo turno.' : 'Spento: usa il prompt principale.')).catch(() => setPromptSecNotice('Errore di salvataggio.')); }} />
+                    <textarea aria-label="Prompt secondario" value={promptSec} onChange={(e) => setPromptSec(e.target.value)} rows={12} spellCheck={false} placeholder="Scrivi qui il prompt di test…" className={`${campo} font-mono !text-xs leading-relaxed`} />
+                    <div className="flex items-center gap-3"><Bottone tono="primario" disabled={promptSecSaving} onClick={async () => { setPromptSecSaving(true); setPromptSecNotice('Salvataggio…'); try { const r = await fetch('/api/prompt-secondario', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Orb-Architetto': '1' }, body: JSON.stringify({ testo: promptSec, attivo: promptSecOn }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Errore'); setPromptSecNotice(promptSecOn ? 'Salvato e attivo. Vale dal prossimo turno.' : "Salvato. Accendi l'interruttore per usarlo."); } catch (e) { setPromptSecNotice(`Errore: ${String(e)}`); } finally { setPromptSecSaving(false); } }}>{promptSecSaving ? 'Salvo…' : 'Salva prompt secondario'}</Bottone><span role="status" className="text-[13px] text-slate-400">{promptSecNotice}</span></div>
+                  </Sezione>
+                  <Sezione titolo="Promemoria strumenti (ogni turno)" nota="Le istruzioni sugli strumenti che Orb riceve a OGNI turno (scrivere file, Python, web, gesti…). Valgono sempre, anche col prompt secondario attivo. Se lo lasci vuoto e salvi, torna al testo di default.">
+                    <textarea aria-label="Promemoria strumenti" value={reminderPrompt} onChange={(e) => setReminderPrompt(e.target.value)} rows={14} spellCheck={false} className={`${campo} font-mono !text-xs leading-relaxed`} />
+                    <div className="flex items-center gap-3"><Bottone tono="primario" disabled={reminderSaving} onClick={async () => { setReminderSaving(true); setReminderNotice('Salvataggio…'); try { const r = await fetch('/api/turn-reminder', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Orb-Architetto': '1' }, body: JSON.stringify({ prompt: reminderPrompt }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Errore'); setReminderNotice('Salvato. Vale dal prossimo turno.'); } catch (e) { setReminderNotice(`Errore: ${String(e)}`); } finally { setReminderSaving(false); } }}>{reminderSaving ? 'Salvo…' : 'Salva promemoria'}</Bottone><span role="status" className="text-[13px] text-slate-400">{reminderNotice}</span></div>
+                  </Sezione>
+                </Corpo>
+  );
+}

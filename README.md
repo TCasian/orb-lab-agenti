@@ -1,0 +1,68 @@
+# Orb Lab
+
+**Scrivi cosa vuoi ottenere e una squadra di agenti AI ci lavora insieme. Ogni pezzo viene controllato prima di passare al prossimo.**
+
+Volevo un posto solo dove usare tanti agenti di fornitori diversi: modelli gratuiti, a pagamento, quelli che girano sul mio computer, e anche Claude dalla sua app, collegato con un ponte. Qui si parlano, leggono i file l'uno dell'altro e lavorano allo stesso obiettivo. L'isola 3D serve a vedere chi sta facendo cosa, senza leggere un registro.
+
+![Gli agenti al lavoro sull'isola, con le loro azioni accanto](docs/demo.jpg)
+
+## Provalo
+
+Nessuna chiave, nessun account. Serve Node 22.13 o più recente.
+
+```
+npm install --legacy-peer-deps
+npm run demo
+```
+
+Apri http://localhost:3100, vai su **Obiettivo** e premi **Dai il via**. In un minuto vedi tre agenti raccogliere dati, fare i conti e scrivere una pagina. A metà strada uno di loro prova a leggere un file che non gli spetta e viene fermato; poi sbaglia un totale, e il lavoro gli torna indietro con il motivo.
+
+C'è anche un esperimento: `npm run demo -- fiocchi` apre un workflow che fa crescere fiocchi di neve. Scegli l'umidità, e a ogni giro ne viene uno diverso.
+
+Senza installare niente, in `sito/` ci sono tre pagine da aprire: `index.html` (la scena qui sopra, registrata), `fiocchi.html` (l'esperimento) e `oggetti.html` (gli oggetti dell'isola, da girare e da usare).
+
+**Che cosa è finto nella demo:** solo le risposte dei modelli, che stanno in [`demo/copione.mjs`](demo/copione.mjs). Gli strumenti, i permessi, il recinto degli script, i file e l'ordine dei compiti sono il codice vero. I due errori sono messi apposta. Il controllo dei conti, nella demo, rifà le somme con poche righe di codice al posto di un modello.
+
+## Come funziona
+
+```
+obiettivo ─▶ piano ─▶ compito ─▶ agente ─▶ strumenti ─▶ file
+                         ▲                  (permessi,     │
+                         │                   recinto)      ▼
+                         └──── rimandato, col motivo ── controllo ─▶ compito dopo
+```
+
+1. **Un modello propone, il programma decide.** Un modello divide l'obiettivo in compiti. Chi può partire, chi aspetta e quando ci si ferma lo stabilisce il codice: [`server/obiettivo.ts`](server/obiettivo.ts).
+2. **Il controllo guarda i file, non la parola.** Chi non lascia niente da guardare non passa, senza nemmeno chiedere a un modello. Il resto lo legge un modello in una richiesta a parte, che non è quella di chi ha fatto il lavoro. Dopo troppi rimandi si cambia strada, e alla fine si chiede a te.
+3. **I limiti stanno nel codice, non nel prompt.** Ogni strumento controlla i permessi dentro la propria esecuzione. Convincere il modello non basta a superarli.
+
+## Le protezioni
+
+| Che cosa potrebbe succedere | Che cosa lo ferma | Dove |
+|---|---|---|
+| Uno script legge `.env` o i tuoi documenti | Node gira con `--permission`, Python con un audit hook: vedono la cartella di lavoro e le librerie | [`programmi.ts`](server/programmi.ts), [`guardia.py`](server/guardia.py) |
+| Uno script chiama il server e si approva da solo | Rete locale chiusa, controllata sull'indirizzo IP e non sul nome | [`guardia-node.mjs`](server/guardia-node.mjs) |
+| Un ospite chiede a un agente di lanciare un comando | Finché lavora per un ospite, l'agente perde comandi, browser, account e altri agenti. Vale anche se il proprietario ha tutto acceso | [`ospitalita.ts`](server/ospitalita.ts) |
+| Un sito aperto nel browser chiama le API locali | Le rotte che cambiano qualcosa accettano solo la pagina del proprietario (origine e `Sec-Fetch-Site`) | [`http.ts`](server/http.ts) |
+| Una chiave finisce in una chat condivisa | Chiavi, email e percorsi riconosciuti si coprono prima di uscire | [`condivisione.ts`](server/condivisione.ts) |
+
+**Limiti noti.** Il recinto Python è una barriera seria, non una macchina virtuale: chi conosce bene Windows e `ctypes` potrebbe aggirarlo. Bash, PowerShell e gli altri linguaggi non hanno un recinto: di serie aspettano il tuo sì. Il controllo è fatto da un modello, quindi può sbagliare anche lui: riduce gli errori, non li azzera. Tutto è pensato per una persona sola sul proprio computer, non per un servizio con molti utenti.
+
+## Usarlo con modelli veri
+
+Copia `.env.example` in `.env`, metti almeno un modello (un servizio compatibile con le API di OpenAI, OpenRouter, Anthropic oppure Ollama) e lancia `npm run dev`. Provato su Windows 11.
+
+## Le prove
+
+```
+npm test
+npm run lint
+```
+
+La parte più utile da leggere è [`tests/condivisione.test.mjs`](tests/condivisione.test.mjs): un ospite prova a lanciare comandi, uscire dalla cartella e passare l'ordine a un altro agente. In [`tests/sicurezza.test.mjs`](tests/sicurezza.test.mjs) ci sono i tentativi di uscire dal recinto.
+
+## Com'è stato costruito
+
+L'ho progettato e diretto io, scrivendo il codice con assistenti AI. L'architettura è spiegata in [ARCHITETTURA.md](ARCHITETTURA.md).
+
+React 19, Three.js, TypeScript, Vite, Mastra, SQLite.

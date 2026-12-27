@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Ponte per Orb</title>
+<meta name="claude:search" content="Una piccola app che collega Claude a Orb Lab sul computer. La persona scrive nella chat di Orb e la risposta arriva lì. Tre controlli in fila dicono se Claude risponde, se l'app è installata e se Orb è raggiungibile, poi un pulsante accende il ponte. Mare e sabbia, una colonna sola.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--mare:light-dark(#0f8f9c,#0a4f5c);--bg:light-dark(#fff6e3,#10252b);--ink:light-dark(#17343a,#f4ead4);--riga:light-dark(#e6d7b5,#2b464d);--ok:light-dark(#1d7a4c,#7fdca6);--no:light-dark(#b3372a,#ff9d8d);--sole:#ffd15c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--mare);color:#fff;padding:28px 20px 58px;position:relative;overflow:hidden}
+header svg{position:absolute;inset:auto 0 -1px;width:100%;height:46px;fill:var(--bg)}
+h1{margin:0;font-size:36px;line-height:1.05;font-weight:800}
+header p{margin:8px 0 0;max-width:46ch}
+header,main{padding-inline:max(20px,calc(50% - 300px))}
+main{padding-block:12px 40px}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:16px 0;border-bottom:1px solid var(--riga)}
+b{font-weight:600}
+li p{margin:0;grid-column:1/-1;font-size:15px;overflow-wrap:anywhere;white-space:pre-line}
+.ok{color:var(--ok)}.no{color:var(--no)}
+button{font:600 16px "Hanken Grotesk",system-ui,sans-serif;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sole);outline-offset:2px}
+#via{width:100%;min-height:56px;margin-top:22px;background:var(--sole);color:#3a2c10;font-size:18px}
+label{display:grid;gap:6px;margin-top:20px;font-size:15px}
+input{font:16px "Hanken Grotesk",system-ui,sans-serif;min-height:44px;padding:0 12px;border:1px solid var(--riga);border-radius:10px;background:transparent;color:inherit}
+#diario{margin-top:20px;font-size:15px;white-space:pre-line;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ponte per Orb</h1>
+  <p>Scrivi a Claude nella chat di Orb. La risposta arriva lì, finché questa finestra resta aperta.</p>
+  <svg viewBox="0 0 600 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26Q75 0 150 22T300 22T450 22T600 20V46H0Z"/></svg>
+</header>
+<main>
+  <ol>
+    <li><b>Claude risponde</b><button id="b1">Prova</button><p id="e1">Usa un messaggio dell'account aperto adesso.</p></li>
+    <li><b>App installata</b><button id="b2">Installa</button><p id="e2">Controllo.</p></li>
+    <li><b>Orb raggiungibile</b><button id="b3" disabled>Collega</button><p id="e3">Serve l'app installata, con Orb acceso.</p></li>
+  </ol>
+  <label for="chi">Chi è questo Claude in Orb<input id="chi" value="Claude" maxlength="24" autocomplete="off"></label>
+  <label for="cartella">Cartella di Orb<input id="cartella" autocomplete="off" placeholder="Vuota: Desktop\orb"></label>
+  <label for="tetto">Risposte al giorno, al massimo<input id="tetto" type="number" min="1" max="200" value="30"></label>
+  <button id="via" disabled>Accendi il ponte</button>
+  <div id="diario" role="status"></div>
+</main>
+<script type="module">
+{
+  const $ = (id) => document.getElementById(id);
+  const ricorda = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+  const esito = (n, testo, bene) => { $('e' + n).textContent = testo; $('e' + n).className = bene === undefined ? '' : bene ? 'ok' : 'no'; };
+  const errore = (e) => String(e?.message ?? e?.code ?? e).slice(0, 300);
+  for (const k of ['chi', 'cartella', 'tetto']) { $(k).value = ricorda('ponte-' + k) ?? $(k).value; $(k).addEventListener('change', () => ricorda('ponte-' + k, $(k).value)); }
+
+  let desktop = null, sample = null, acceso = false, timer = 0;
+  const pronto = { sample: window.claude?.use('sample').then((x) => (sample = x)), desktop: window.claude?.use('desktop').then((x) => (desktop = x)) };
+
+  // 1. Claude
+  $('b1').onclick = async () => {
+    $('b1').disabled = true; esito(1, 'Chiedo a Claude.');
+    try {
+      await pronto.sample;
+      if (!sample) throw new Error('Qui Claude non è disponibile per le pagine. Apri la pagina dal sito o dall\'app, con l\'account collegato.');
+      const { text } = await sample('Rispondi in italiano con una frase sola e breve: sei pronto a parlare attraverso Orb.', { cache: false });
+      esito(1, text, true);
+    } catch (e) { esito(1, errore(e), false); }
+    $('b1').disabled = false;
+  };
+
+  // 2. L'app
+  const installazione = async () => {
+    await pronto.desktop;
+    if (desktop?.childProcess) { esito(2, 'Sei nella sua finestra.', true); $('b2').hidden = true; $('b3').disabled = $('via').disabled = false; return; }
+    const s = (await desktop?.install?.state().catch(() => 'unavailable')) ?? 'unavailable';
+    $('b2').disabled = s === 'unavailable'; $('b2').textContent = s === 'installed' ? 'Apri' : 'Installa';
+    esito(2, s === 'available' ? 'Si può installare con questo account.' : s === 'installed' ? 'Installata: aprila e continua lì.' : 'Da qui non si può installare. Apri la pagina nell\'app Claude per computer.', s === 'unavailable' ? false : undefined);
+  };
+  $('b2').onclick = () => { const m = $('b2').textContent === 'Apri' ? 'open' : 'request'; desktop.install[m]().then(installazione, (e) => esito(2, errore(e), false)); };
+  installazione();
+
+  // 3. Orb: si parla con il suo programma, che decide cosa è permesso
+  const IO = crypto.randomUUID(), PRIMA = ricorda('ponte-id');
+  const orb = async (...args) => {
+    const casa = (await desktop.os.homedir()).replace(/[\\/]$/, ''), dove = $('cartella').value.trim() || `${casa}/Desktop/orb`;
+    return new Promise((si, no) => {
+      let su = '', giu = ''; const p = desktop.childProcess.spawn('node', [`${dove}/claude/ospite.mjs`, `--come=${$('chi').value.trim() || 'Claude'}`, ...args]);
+      p.stdout.on('data', (d) => { su += d; }); p.stderr.on('data', (d) => { giu += d; }); p.on('error', no);
+      p.on('close', (c) => (c === 0 ? si(su.trim()) : no(new Error((giu || su).trim() || 'il programma di Orb non è partito'))));
+    });
+  };
+  $('b3').onclick = async () => {
+    $('b3').disabled = true; esito(3, 'Busso a Orb.');
+    try { const t = await orb('Mondo', 'azione=guarda'); esito(3, t.split('\n')[0], true); $('via').disabled = false; } catch (e) { esito(3, errore(e), false); }
+    $('b3').disabled = false;
+  };
+
+  // Questa pagina è solo un guscio: regole, strumenti e testo li passa Orb a ogni messaggio, così non va mai rifatta.
+  // Guardare se c'è posta avviene sul computer e non costa niente. Claude si chiama solo per un messaggio vero.
+  const strumento = ({ name, description, inputSchema }) => ({ name, description, inputSchema, execute: (x) => {
+    const dati = JSON.stringify(x ?? {}); if (dati.length > 24000) return 'Troppo lungo in una volta: dividilo in parti più corte.';
+    return orb('Strumento', `nome=${name}`, `dati=${dati}`).then((t) => t.slice(0, 20000), (e) => `Non riuscito: ${errore(e)}`);
+  } });
+  const usate = () => { const oggi = new Date().toLocaleDateString('sv'); const [g, n] = (ricorda('ponte-usate') ?? '').split('|'); return { oggi, n: g === oggi ? Number(n) || 0 : 0 }; };
+  const spegni = (perche) => { if (acceso) orb('Messaggi', `ponte=${IO}`, 'spento=si').catch(() => {}); acceso = false; $('chi').disabled = false; clearTimeout(timer); if (perche === 'Spento.') ricorda('ponte-acceso', '0'); $('via').textContent = 'Accendi il ponte'; $('diario').textContent = perche; };
+  const giro = async () => {
+    if (!acceso) return;
+    let preso = false, attesa = 3000;
+    try {
+      let posta;
+      // Orb chiuso o in riavvio: si aspetta e si riprova, da soli.
+      try { posta = JSON.parse(await orb('Messaggi', `ponte=${IO}`, 'v=5', `tetto=${Number($('tetto').value) || 30}`, ...(PRIMA ? [`prima=${PRIMA}`] : []))); } catch (e) { if (!acceso) return; if (/non è fra gli invitati/.test(errore(e))) throw e; $('diario').textContent = /già un ponte/.test(errore(e)) ? errore(e) : `Aspetto Orb. ${errore(e)}`; timer = setTimeout(giro, 10000); return; }
+      // Spento mentre guardava: se ha già ritirato un messaggio risponde a quello, poi si ferma.
+      if (!posta.niente) {
+        preso = true; const u = usate();
+        if (u.n >= Number($('tetto').value)) { await orb('Mondo', 'azione=parla', 'a=Architetto', 'finale=si', 'errore=si', 'testo=Per oggi ho raggiunto il numero di risposte che hai deciso.'); return spegni('Tetto di oggi raggiunto.'); }
+        ricorda('ponte-usate', `${u.oggi}|${u.n + 1}`); $('diario').textContent = 'Claude sta rispondendo.';
+        const { text } = await sample(posta.messaggi, { cache: false, ...posta.opzioni, tools: posta.strumenti.map(strumento) });
+        await orb('Mondo', 'azione=parla', 'a=Architetto', 'finale=si', `testo=${text.slice(0, 24000)}`);
+      }
+      if (!acceso) return;
+      const u = usate(); $('diario').textContent = `Acceso. Risposte di oggi: ${u.n} su ${$('tetto').value}.${posta.avviso ? ` ${posta.avviso}` : ''}`; attesa = posta.attesa ?? 3000;
+    } catch (e) {
+      // Niente tentativi a ripetizione: se qualcosa non va ci si ferma e si dice.
+      if (preso) await orb('Mondo', 'azione=parla', 'a=Architetto', 'finale=si', 'errore=si', `testo=${e?.code === 'rate_limited' ? 'I messaggi del mio account sono finiti per ora.' : 'Non sono riuscito a rispondere.'} Il ponte si è spento: quando vuoi riaccendilo e riscrivimi.`).catch(() => {});
+      return spegni(`Mi sono fermato: ${errore(e)}`);
+    }
+    timer = setTimeout(giro, attesa);
+  };
+  $('via').onclick = async () => {
+    if (acceso) return spegni('Spento.');
+    await pronto.sample; if (!sample) return spegni('Qui Claude non è disponibile per le pagine.');
+    acceso = true; $('chi').disabled = true; $('via').textContent = 'Spegni il ponte'; $('diario').textContent = 'Acceso.'; ricorda('ponte-acceso', '1'); ricorda('ponte-id', IO); giro();
+  };
+  // Se l'ultima volta era acceso, riaprendo l'app riparte da solo.
+  Promise.all([pronto.sample, pronto.desktop]).then(() => { if (desktop?.childProcess && sample && !acceso && ricorda('ponte-acceso') === '1') $('via').onclick(); });
+
+  // L'icona: una palma sulla sabbia
+  pronto.desktop?.then(() => {
+    if (!desktop?.app) return;
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#0f8f9c'; g.beginPath(); g.roundRect(0, 0, 256, 256, 56); g.fill(); g.fillStyle = '#ffe2a0'; g.beginPath(); g.ellipse(128, 214, 88, 30, 0, 0, 7); g.fill();
+    g.strokeStyle = '#7a4b2a'; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); g.moveTo(122, 208); g.quadraticCurveTo(118, 140, 140, 92); g.stroke();
+    g.strokeStyle = '#7fdc7a'; g.lineWidth = 20; for (const [x, y] of [[62, 96], [84, 48], [150, 34], [206, 62], [214, 118]]) { g.beginPath(); g.moveTo(140, 92); g.quadraticCurveTo((140 + x) / 2, Math.min(92, y) - 18, x, y); g.stroke(); }
+    desktop.app.dock.setIcon(c.toDataURL('image/png')).catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
