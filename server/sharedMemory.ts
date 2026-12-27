@@ -16,14 +16,16 @@ const copie = () => (progettoAttivo() === 'casa' ? path.resolve('archivio', 'cop
 const MAX_RICORDI = 2000;
 const MAX_REGISTRO = 500;
 
+const haModello = (d: Database.Database) => (d.prepare('PRAGMA table_info(ricordi)').all() as Array<{ name: string }>).some((c) => c.name === 'modello');
 function apri(progetto: string) {
   fs.mkdirSync(cartella(progetto), { recursive: true });
   const d = new Database(path.join(cartella(progetto), 'orb-memory.db'));
   d.exec(`CREATE TABLE IF NOT EXISTS ricordi (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, argomento TEXT NOT NULL DEFAULT '', contenuto TEXT NOT NULL, fonte TEXT NOT NULL, creato TEXT NOT NULL, vettore TEXT
+    id INTEGER PRIMARY KEY AUTOINCREMENT, argomento TEXT NOT NULL DEFAULT '', contenuto TEXT NOT NULL, fonte TEXT NOT NULL, creato TEXT NOT NULL, vettore TEXT, modello TEXT
   );
   CREATE TABLE IF NOT EXISTS errors (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, message TEXT NOT NULL, context TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS turn_metrics (id INTEGER PRIMARY KEY AUTOINCREMENT, model TEXT NOT NULL, duration_ms INTEGER NOT NULL, input_chars INTEGER NOT NULL, output_chars INTEGER NOT NULL, fallback INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);`);
+  if (!haModello(d)) d.exec('ALTER TABLE ricordi ADD COLUMN modello TEXT'); // i vettori di prima non dicono chi li ha fatti: si rifanno
   return d;
 }
 let di = progettoAttivo(), aperto = apri(di);
@@ -52,17 +54,50 @@ function marca() { return new Date().toISOString().replace(/[:.]/g, '-').slice(0
 export type Ricordo = { id: number; argomento: string; contenuto: string; fonte: string; creato: string };
 const CAMPI = 'id, argomento, contenuto, fonte, creato';
 
-/** Il vettore del testo, se Ollama è acceso. Breve apposta: un ricordo non deve bloccare il turno. */
-async function vettore(testo: string): Promise<number[] | null> {
+/**
+ * Chi trasforma le parole in vettori. Con una chiave OpenRouter lo fa un modello in rete, che capisce l'italiano; senza, Ollama sul PC.
+ * Se ORB_EMBEDDING_URL è scritto, si usa solo quello (è un Ollama).
+ */
+type Chi = { nome: string; fai: (testi: string[], domanda: boolean, ms: number) => Promise<unknown> };
+function embedder(): Chi {
+  const chiave = process.env.OPENROUTER_API_KEY, manda = async (url: string, corpo: unknown, ms: number, h = {}) => { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, signal: AbortSignal.timeout(ms), body: JSON.stringify(corpo) }); if (!r.ok) throw new Error(`embedding: ${r.status}`); return r.json() as Promise<any>; };
+  if (chiave && !process.env.ORB_EMBEDDING_URL) {
+    const model = process.env.ORB_EMBEDDING_MODEL || 'nvidia/nemotron-3.5-embed-8b:free';
+    // I Nemotron vogliono sapere se è una domanda o una cosa da trovare.
+    const segno = (t: string, d: boolean) => (/nemotron/.test(model) ? `${d ? 'query' : 'passage'}: ${t}` : t);
+    return { nome: model, fai: async (testi, d, ms) => ((await manda(`${process.env.ORB_OPENROUTER_URL || 'https://openrouter.ai/api/v1'}/embeddings`, { model, input: testi.map((t) => segno(t, d)) }, ms, { Authorization: `Bearer ${chiave}` })).data as Array<{ index: number; embedding: number[] }>).sort((x, y) => x.index - y.index).map((x) => x.embedding) };
+  }
+  const model = process.env.ORB_EMBEDDING_MODEL || 'nomic-embed-text:latest';
+  return { nome: model, fai: async (testi, _d, ms) => (await manda(`${process.env.ORB_EMBEDDING_URL || 'http://127.0.0.1:11434'}/api/embed`, { model, input: testi }, ms)).embeddings };
+}
+/** I vettori dei testi, o niente se il modello non risponde: un ricordo non deve bloccare il turno. */
+async function vettori(testi: string[], domanda = false, ms = 8_000): Promise<number[][] | null> {
   try {
-    const r = await fetch(`${process.env.ORB_EMBEDDING_URL || 'http://127.0.0.1:11434'}/api/embed`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8_000),
-      body: JSON.stringify({ model: process.env.ORB_EMBEDDING_MODEL || 'nomic-embed-text:latest', input: testo.slice(0, 4000) }),
-    });
-    const v = r.ok ? ((await r.json()) as { embeddings?: number[][] }).embeddings?.[0] : null;
-    return Array.isArray(v) ? v : null;
+    const v = await embedder().fai(testi.map((t) => t.slice(0, 4000)), domanda, ms);
+    return Array.isArray(v) && v.length === testi.length && v.every((x) => Array.isArray(x) && x.length) ? v as number[][] : null;
   } catch { return null; }
 }
+const vettore = async (testo: string, domanda = false, ms?: number) => (await vettori([testo], domanda, ms))?.[0] ?? null;
+
+let rifacendo = false, riprovaDa = 0;
+/** I ricordi salvati quando il modello non rispondeva, o fatti con un altro modello, prendono il loro vettore appena si può. */
+export async function rifaiVettori(): Promise<number> {
+  if (rifacendo || Date.now() < riprovaDa) return 0;
+  rifacendo = true; let fatti = 0;
+  try {
+    const qui = progettoAttivo(), nome = embedder().nome;
+    for (;;) {
+      const righe = db().prepare('SELECT id, argomento, contenuto FROM ricordi WHERE vettore IS NULL OR modello IS NOT ? ORDER BY id DESC LIMIT 32').all(nome) as Ricordo[];
+      if (!righe.length) return fatti;
+      const v = await vettori(righe.map((r) => `${r.argomento} ${r.contenuto}`), false, 30_000);
+      if (qui !== progettoAttivo()) return fatti;
+      if (!v) { riprovaDa = Date.now() + 5 * 60_000; return fatti; } riprovaDa = 0;
+      const metti = db().prepare('UPDATE ricordi SET vettore=?, modello=? WHERE id=? AND contenuto=?');
+      db().transaction(() => righe.forEach((r, i) => metti.run(JSON.stringify(v[i]), nome, r.id, r.contenuto)))(); fatti += righe.length;
+    }
+  } catch { return fatti; /* archivio chiuso nel frattempo */ } finally { rifacendo = false; }
+}
+
 function vicinanza(a: number[], b: number[]) {
   let p = 0, aa = 0, bb = 0;
   for (let i = 0; i < Math.min(a.length, b.length); i++) { p += a[i] * b[i]; aa += a[i] ** 2; bb += b[i] ** 2; }
@@ -74,38 +109,51 @@ const parole = (t: string) => [...new Set(t.toLowerCase().normalize('NFD').repla
 export async function ricorda(contenuto: string, fonte: string, argomento = ''): Promise<{ id: number; sostituito: boolean } | null> {
   const testo = String(contenuto ?? '').trim().slice(0, 2000), tema = String(argomento ?? '').trim().slice(0, 80);
   if (!testo) return null;
-  const qui = progettoAttivo(), v = await vettore(`${tema} ${testo}`); if (qui !== progettoAttivo()) return null; // hanno aperto un altro progetto: non è di qui
+  const qui = progettoAttivo(), nome = embedder().nome, v = await vettore(`${tema} ${testo}`); if (qui !== progettoAttivo()) return null; // hanno aperto un altro progetto: non è di qui
   return db().transaction(() => {
     const tolti = db().prepare("DELETE FROM ricordi WHERE lower(contenuto)=lower(?) OR (?<>'' AND lower(argomento)=lower(?))").run(testo, tema, tema).changes;
-    const { lastInsertRowid } = db().prepare('INSERT INTO ricordi(argomento,contenuto,fonte,creato,vettore) VALUES(?,?,?,?,?)').run(tema, testo, fonte.slice(0, 80), new Date().toISOString(), v ? JSON.stringify(v) : null);
+    const { lastInsertRowid } = db().prepare('INSERT INTO ricordi(argomento,contenuto,fonte,creato,vettore,modello) VALUES(?,?,?,?,?,?)').run(tema, testo, fonte.slice(0, 80), new Date().toISOString(), v ? JSON.stringify(v) : null, v ? nome : null);
     db().prepare('DELETE FROM ricordi WHERE id NOT IN (SELECT id FROM ricordi ORDER BY id DESC LIMIT ?)').run(MAX_RICORDI);
     return { id: Number(lastInsertRowid), sostituito: tolti > 0 };
   })();
 }
 
-/** Per significato quando si può, per parole sempre: un ricordo salvato a Ollama spento non deve sparire. */
-export async function cercaRicordi(domanda: string, quanti = 8): Promise<Ricordo[]> {
-  const righe = db().prepare(`SELECT ${CAMPI}, vettore FROM ricordi`).all() as Array<Ricordo & { vettore: string | null }>;
-  const cerco = parole(domanda);
+/** Quanto un ricordo deve staccarsi dagli altri per dire che c'entra. */
+const STACCO = 0.12;
+/** Per significato quando si può, per parole sempre: un ricordo salvato col modello spento non deve sparire. */
+export async function cercaRicordi(domanda: string, quanti = 8, ms?: number): Promise<Ricordo[]> {
+  const cerco = parole(domanda), nome = embedder().nome, qui = progettoAttivo();
+  const leggi = () => db().prepare(`SELECT ${CAMPI}, vettore, modello FROM ricordi`).all() as Array<Ricordo & { vettore: string | null; modello: string | null }>;
+  let righe = leggi();
   if (!righe.length || !cerco.length) return [];
-  const v = righe.some((r) => r.vettore) ? await vettore(domanda) : null;
-  return righe.map(({ vettore: suo, ...r }) => {
+  if (righe.some((r) => !r.vettore || r.modello !== nome)) void rifaiVettori();
+  // Si confrontano solo vettori dello stesso modello: due modelli diversi parlano lingue diverse.
+  const v = righe.some((r) => r.vettore && r.modello === nome) ? await vettore(domanda, true, ms) : null;
+  if (qui !== progettoAttivo()) return []; if (v) righe = leggi();
+  const sensi = righe.map((r) => (v && r.vettore && r.modello === nome ? vicinanza(v, JSON.parse(r.vettore)) : null)), noti = sensi.filter((x): x is number => x !== null).sort((a, b) => a - b);
+  // Ogni modello ha la sua scala: alcuni danno 0,5 anche a frasi che non c'entrano niente. Conta quanto uno stacca dal ricordo di mezzo.
+  const mezzo = noti.length >= 4 ? noti[noti.length >> 1] : 0.35;
+  return righe.map(({ vettore: _v, modello: _m, ...r }, i) => {
     const sue = parole(`${r.argomento} ${r.contenuto}`);
     const uguali = cerco.filter((p) => sue.some((s) => s === p || (p.length > 4 && s.startsWith(p.slice(0, -1))))).length / cerco.length;
-    const senso = v && suo ? vicinanza(v, JSON.parse(suo)) : 0;
-    return { r, punti: Math.max(uguali, senso > 0.55 ? senso : 0) };
+    const senso = sensi[i] === null ? 0 : (sensi[i]! - mezzo) / (1 - mezzo);
+    return { r, punti: uguali * 0.5 + (senso > STACCO ? senso : 0) };
   }).filter((x) => x.punti > 0).sort((a, b) => b.punti - a.punti || b.r.id - a.r.id).slice(0, quanti).map((x) => x.r);
 }
 
 export const elencoRicordi = (quanti = 200) => db().prepare(`SELECT ${CAMPI} FROM ricordi ORDER BY id DESC LIMIT ?`).all(quanti) as Ricordo[];
-/** Gli ultimi ricordi, per il contesto di ogni turno. */
-export const ricordiInBreve = (quanti = 15) => elencoRicordi(quanti).reverse().map((r) => `- ${r.argomento ? `${r.argomento}: ` : ''}${r.contenuto.replace(/\s+/g, ' ').slice(0, 300)} (${r.fonte}, ${r.creato.slice(0, 10)})`).join('\n');
+const riga = (r: Ricordo) => `- ${r.argomento ? `${r.argomento}: ` : ''}${r.contenuto.replace(/\s+/g, ' ').slice(0, 300)} (${r.fonte}, ${r.creato.slice(0, 10)})`;
+/** Per il contesto di ogni turno: i ricordi che c'entrano con la richiesta, anche vecchi, e poi gli ultimi. */
+export async function ricordiInBreve(richiesta = '', quanti = 15): Promise<string> {
+  const vicini = richiesta.trim() ? await cercaRicordi(richiesta.slice(0, 600), 6, 2_500) : [], ultimi = elencoRicordi(quanti).filter((r) => !vicini.some((x) => x.id === r.id)).slice(0, quanti - vicini.length).reverse();
+  return [...ultimi, ...vicini.reverse()].map(riga).join('\n');
+}
 export const eliminaRicordo = (id: number) => db().prepare('DELETE FROM ricordi WHERE id=?').run(id).changes > 0;
 export async function modificaRicordo(id: number, contenuto: string): Promise<boolean> {
   const testo = String(contenuto ?? '').trim().slice(0, 2000);
   if (!testo) return false;
-  const qui = progettoAttivo(), v = await vettore(testo); if (qui !== progettoAttivo()) return false;
-  return db().prepare('UPDATE ricordi SET contenuto=?, vettore=? WHERE id=?').run(testo, v ? JSON.stringify(v) : null, id).changes > 0;
+  const qui = progettoAttivo(), nome = embedder().nome, tema = (db().prepare('SELECT argomento FROM ricordi WHERE id=?').get(id) as Ricordo | undefined)?.argomento ?? '', v = await vettore(`${tema} ${testo}`); if (qui !== progettoAttivo()) return false;
+  return db().prepare('UPDATE ricordi SET contenuto=?, vettore=?, modello=? WHERE id=?').run(testo, v ? JSON.stringify(v) : null, v ? nome : null, id).changes > 0;
 }
 
 /** Copie della memoria che si possono davvero ripristinare: sono il database intero. */
@@ -133,10 +181,10 @@ export function ripristinaCopia(nome: string): { ricordi: number; prima: string 
   const prima = copiaMemoria('prima-del-ripristino');
   const d = new Database(file, { readonly: true });
   let righe: any[];
-  try { righe = d.prepare(`SELECT ${CAMPI}, vettore FROM ricordi ORDER BY id`).all(); } finally { d.close(); }
+  try { righe = d.prepare(`SELECT ${CAMPI}, vettore, ${haModello(d) ? 'modello' : 'NULL AS modello'} FROM ricordi ORDER BY id`).all(); } finally { d.close(); }
   db().transaction(() => {
     db().exec('DELETE FROM ricordi');
-    const metti = db().prepare('INSERT INTO ricordi(id,argomento,contenuto,fonte,creato,vettore) VALUES(@id,@argomento,@contenuto,@fonte,@creato,@vettore)');
+    const metti = db().prepare('INSERT INTO ricordi(id,argomento,contenuto,fonte,creato,vettore,modello) VALUES(@id,@argomento,@contenuto,@fonte,@creato,@vettore,@modello)');
     for (const r of righe) metti.run(r);
   })();
   return { ricordi: righe.length, prima };

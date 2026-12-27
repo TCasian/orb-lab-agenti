@@ -118,7 +118,7 @@ export async function eseguiTurno(richiestaTurno: RichiestaTurno, segnale: Abort
     const quanto = quantoMondo(passo ? passo.testo : sveglia ? '' : last, Boolean(passo || (!sveglia && passoAttuale('Orb'))), capabilities?.oggettiLiberi === false, invitati().map((o) => o.nome));
     const bacheca = leggiBoard(quanto === 'no' ? 6 : 12, 240);
     const contesto = [
-      contestoTurno(roomState, perOspite('Orb') ? '' : ricordiInBreve(), esitiTurno, capabilities?.oggettiLiberi !== false, { browser: capabilities?.navigatore !== false, agenti: capabilities?.agenti !== false ? elencoAgenti() : undefined, isola: mondo()?.inBreve('Orb'), mondo: quanto, obiettivo: [obiettivoInBreve(), sveglia ? orbDaPresentare() : ''].filter(Boolean).join('\n') }),
+      contestoTurno(roomState, perOspite('Orb') ? '' : await ricordiInBreve(passo ? passo.testo : sveglia ? '' : last), esitiTurno, capabilities?.oggettiLiberi !== false, { browser: capabilities?.navigatore !== false, agenti: capabilities?.agenti !== false ? elencoAgenti() : undefined, isola: mondo()?.inBreve('Orb'), mondo: quanto, obiettivo: [obiettivoInBreve(), sveglia ? orbDaPresentare() : ''].filter(Boolean).join('\n') }),
       bacheca && `[Bacheca condivisa — messaggi recenti tra te e gli agenti]\n${bacheca}`,
       ultimeAzioni(),
       abilitaInBreve(),
