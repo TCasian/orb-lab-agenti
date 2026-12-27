@@ -11,7 +11,7 @@ export const SERVER_ROOT = path.resolve('.');
  * di Orb. Gli altri stanno ognuno in isole/<id>/. Chi legge un file di stato passa da percorso(), così
  * cambiare progetto vuol dire cambiare questa variabile e basta.
  */
-export type Progetto = { id: string; nome: string; descrizione: string; colore: string; creato: string; aperto: string; /** I Claude di questo progetto. null solo finché di progetti ce n'è uno: allora sono tutti suoi. */ capo?: string | null; claude: string[] | null };
+export type Progetto = { id: string; nome: string; descrizione: string; colore: string; creato: string; aperto: string; /** I Claude di questo progetto. null solo finché di progetti ce n'è uno: allora sono tutti suoi. */ capo?: string | null; claude: string[] | null; /** Niente isola: solo chat, file e obiettivo. */ soloChat?: boolean };
 const ELENCO = () => path.resolve(process.env.ORB_PROGETTI_FILE || (process.env.NODE_TEST_CONTEXT ? path.join(os.tmpdir(), 'orb-prove-senza-progetti.json') : '.orb-progetti.json'));
 const CASA: Progetto = { id: 'casa', nome: 'La mia isola', descrizione: '', colore: '#14a396', creato: '2026-12-14T00:00:00.000Z', aperto: new Date().toISOString(), claude: null };
 export function leggiProgetti(): { attivo: string; progetti: Progetto[] } {
@@ -24,6 +24,8 @@ export const cartellaDi = (id: string) => path.resolve(process.env.ORB_ISOLE_DIR
 let attivo = leggiProgetti().attivo;
 export const progettoAttivo = (): string => attivo;
 export const ilProgetto = (): Progetto => leggiProgetti().progetti.find((p) => p.id === attivo) ?? CASA;
+/** Nel progetto aperto l'isola non c'è: non si mostra, non si costruisce e non entra nel contesto di nessuno. */
+export const soloChat = (): boolean => ilProgetto().soloChat === true;
 /** Dove sta un file di stato di un progetto. Le prove lo decidono con la variabile d'ambiente, che vale per "casa". */
 export const percorsoIn = (id: string, nome: string, env?: string): string => (id !== 'casa' ? path.join(cartellaDi(id), `${nome}.json`) : path.resolve((env && process.env[env]) || `.orb-${nome}.json`));
 export const percorso = (nome: string, env?: string): string => percorsoIn(attivo, nome, env);

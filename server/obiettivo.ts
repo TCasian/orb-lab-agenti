@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { getMessages, listAgents } from '../agentSwarm.ts';
 import { cambiaCervello, sollecita, affida, capsCorrenti, CERVELLI, creaAgente, fermaLavoro, MAX_ACCESI, type Cervello } from './agenti.ts';
-import { ilProgetto, percorso, progettoAttivo, STANZA_DIR } from './config.ts';
+import { ilProgetto, percorso, progettoAttivo, soloChat, STANZA_DIR } from './config.ts';
 import { chiediCapo, eCapo, nomeCapo } from './capo.ts';
 import { LUOGHI, type LuogoTipo } from '../src/mondo/catalogo.ts';
 import { segno, senzaSegno } from '../src/mondo/breve.ts';
@@ -141,6 +141,7 @@ async function capisci(t: string, storia: string): Promise<Chiesto> {
   } catch { /* sotto */ }
   if (chiaro.stanza && !r.stanze.length) r.stanze = [{ nome: chiaro.stanza, tipo: tipoDi('', chiaro.stanza), oggetti: ['Scrivania', 'Libreria dei ricordi', 'Banco degli script', 'Poltrona', 'Lampada'] }];
   if (chiaro.agente && !r.agenti.length) r.agenti = [{ nome: chiaro.agente, ruolo: `${chiaro.agente.toLowerCase()}: aiuta l'Architetto in ciò che ha chiesto`, carattere: 'paziente, chiaro, fa esempi e controlla che si sia capito', cervello: 'ragionatore' }];
+  if (soloChat()) r.stanze = [];
   if (r.stanze.length || r.agenti.length) { r.lavoro = true; if (!letto) r.traguardo = ''; } return r;
 }
 /** Stanze e agenti li fa il programma, subito: sono due mosse sicure, e nessuno deve interpretarle. Racconta solo ciò che è successo davvero. */

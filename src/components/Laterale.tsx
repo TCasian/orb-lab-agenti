@@ -13,12 +13,14 @@ import { Sfera } from './Sfera';
 export const VOCI_MENU: Array<[Vista, string, typeof TreePalm]> = [
   ['obiettivo', 'Obiettivo', Target], ['workflow', 'Workflow', Repeat], ['chat', 'Conversazione', MessageCircle], ['stanza', 'Isola', TreePalm], ['agenti', 'Agenti', Bot], ['abilita', 'Abilità', Puzzle], ['file', 'File', FolderOpen], ['registra', 'Registra', Clapperboard],
 ];
+/** Le pagine che senza isola non hanno senso. */
+export const VISTE_ISOLA: Vista[] = ['stanza', 'registra'];
 /** Si usano di rado: stanno dentro Impostazioni, e si trovano anche con Ctrl K. */
 export const VOCI_ALTRE: Array<[Vista, string, typeof TreePalm]> = [['memoria', 'Ricordi', Sparkles], ['compiti', 'Compiti per te', ListTodo], ['accessi', 'Accessi', KeyRound], ['diario', 'Diario', BookOpen]];
 
 /** Il menu a sinistra. Stretto mostra solo le icone; sul telefono è un cassetto. */
 export function Laterale({ stretto, onStretto, cassetto, onChiudi, onCerca }: { stretto: boolean; onStretto: () => void; cassetto: boolean; onChiudi: () => void; onCerca: () => void }) {
-  const { daDecidere, vai, vista } = useLab();
+  const { daDecidere, vai, vista, progetti: { soloChat } } = useLab();
   const dentro = VOCI_ALTRE.some(([v]) => v === vista) ? 'impostazioni' : vista;
   const voce = (v: Vista, nome: string, I: typeof TreePalm, conto = 0) => (
     <button key={v} type="button" title={stretto ? nome : undefined} aria-label={nome} aria-current={dentro === v ? 'page' : undefined} onClick={() => { vai(v); onChiudi(); }}
@@ -43,7 +45,7 @@ export function Laterale({ stretto, onStretto, cassetto, onChiudi, onCerca }: { 
         <button type="button" onClick={() => { onChiudi(); onCerca(); }} title={stretto ? 'Cerca' : undefined} aria-label="Cerca" className={`mb-3 flex h-10 items-center gap-3 rounded-xl px-[11px] text-[15px] text-slate-400 transition-colors hover:bg-slate-800/60 hover:text-slate-100 cursor-pointer ${stretto ? '' : 'border border-slate-800'}`}>
           <Search className="h-[18px] w-[18px] shrink-0" aria-hidden /><span className={stretto ? 'lg:hidden' : ''}>Cerca</span><kbd className={`ml-auto hidden font-sans text-xs text-slate-500 lg:block ${stretto ? 'lg:hidden' : ''}`}>Ctrl K</kbd>
         </button>
-        <nav aria-label="Sezioni" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">{VOCI_MENU.map(([v, n, I]) => voce(v, n, I))}<ListaChat stretto={stretto} onScelta={onChiudi} /></nav>
+        <nav aria-label="Sezioni" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">{VOCI_MENU.filter(([v]) => !soloChat || !VISTE_ISOLA.includes(v)).map(([v, n, I]) => voce(v, n, I))}<ListaChat stretto={stretto} onScelta={onChiudi} /></nav>
         <div className="space-y-0.5 border-t border-slate-800 pt-2">
           {voce('richieste', 'Richieste', Inbox, daDecidere)}
           {voce('impostazioni', 'Impostazioni', Settings2)}

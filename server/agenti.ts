@@ -2,7 +2,7 @@ import { guidaOggetti } from '../src/mondo/modelli.ts';
 import { scoperteInBreve } from './medico.ts';
 import { abilitaInBreve } from './abilita.ts';
 import fs from 'fs';
-import { percorso } from './config.ts';
+import { percorso, soloChat } from './config.ts';
 import { listAgents, spawnAgent, updateAgent, removeAgent, annota, type AgentDef } from '../agentSwarm.ts';
 import { aggiungiEsito } from './approvazioni.ts';
 import { detto as alGruppo, novita, voce } from './gruppo.ts';
@@ -89,7 +89,7 @@ async function eseguiTurno(a: AgentDef, prompt: string, caps: CapabilitySet, sig
   // Importato qui: runOrb carica gli strumenti, e gli strumenti caricano questo file.
   const { runOrb } = await import('./mastra/runOrb.ts');
   // L'agente ha una missione: l'isola entra nel contesto solo se la missione è lì.
-  const quanto = guidaOggetti(prompt) ? 'poco' as const : quantoMondo(passoAttuale(a.name)?.testo ?? prompt.split('\n')[0], true, false, [...accesi().map((x) => x.name), ...invitati().map((x) => x.nome), 'Orb'].filter((n) => n !== a.name));
+  const quanto = guidaOggetti(prompt) && !soloChat() ? 'poco' as const : quantoMondo(passoAttuale(a.name)?.testo ?? prompt.split('\n')[0], true, false, [...accesi().map((x) => x.name), ...invitati().map((x) => x.nome), 'Orb'].filter((n) => n !== a.name));
   const bacheca = leggiBoard(quanto === 'no' ? 8 : 12, 240);
   const isola = quanto === 'no' ? '' : mondo()?.inBreve(a.name);
   const promptConBoard = (isola ? `[L'isola in cui vivi, si usa con lo strumento Mondo] ${isola}\n\n` : '') + (bacheca ? `${prompt}\n\n[Bacheca condivisa — messaggi recenti tra Orb e gli agenti. Puoi rispondere a loro.]\n${bacheca}` : prompt);

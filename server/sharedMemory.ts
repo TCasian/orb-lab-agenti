@@ -62,7 +62,7 @@ type Chi = { nome: string; fai: (testi: string[], domanda: boolean, ms: number) 
 function embedder(): Chi {
   const chiave = process.env.OPENROUTER_API_KEY, manda = async (url: string, corpo: unknown, ms: number, h = {}) => { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, signal: AbortSignal.timeout(ms), body: JSON.stringify(corpo) }); if (!r.ok) throw new Error(`embedding: ${r.status}`); return r.json() as Promise<any>; };
   if (chiave && !process.env.ORB_EMBEDDING_URL) {
-    const model = process.env.ORB_EMBEDDING_MODEL || 'nvidia/nemotron-3.5-embed-8b:free';
+    const model = process.env.ORB_EMBEDDING_MODEL || 'baai/bge-m3'; // un centesimo di dollaro ogni milione di token; in italiano sbaglia molto meno di nomic
     // I Nemotron vogliono sapere se è una domanda o una cosa da trovare.
     const segno = (t: string, d: boolean) => (/nemotron/.test(model) ? `${d ? 'query' : 'passage'}: ${t}` : t);
     return { nome: model, fai: async (testi, d, ms) => ((await manda(`${process.env.ORB_OPENROUTER_URL || 'https://openrouter.ai/api/v1'}/embeddings`, { model, input: testi.map((t) => segno(t, d)) }, ms, { Authorization: `Bearer ${chiave}` })).data as Array<{ index: number; embedding: number[] }>).sort((x, y) => x.index - y.index).map((x) => x.embedding) };
@@ -103,7 +103,9 @@ function vicinanza(a: number[], b: number[]) {
   for (let i = 0; i < Math.min(a.length, b.length); i++) { p += a[i] * b[i]; aa += a[i] ** 2; bb += b[i] ** 2; }
   return aa && bb ? p / (Math.sqrt(aa) * Math.sqrt(bb)) : 0;
 }
-const parole = (t: string) => [...new Set(t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter((x) => x.length > 2))];
+/** Parole che stanno in ogni frase: averle in comune non vuol dire niente. */
+const VUOTE = new Set('che chi come cosa quale quali quando quanto quanta quanti quante dove perche per con del dello della dei degli delle dal dalla nel nella sul sulla una uno gli alla allo non sono era essere fare fai fatto piu mio mia tuo tua suo sua questo questa quello quella anche sempre solo dopo prima'.split(' '));
+const parole = (t: string) => [...new Set(t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter((x) => x.length > 2 && !VUOTE.has(x)))];
 
 /** Salva un ricordo. Se ce n'è già uno uguale, o con lo stesso argomento, quello nuovo lo sostituisce. */
 export async function ricorda(contenuto: string, fonte: string, argomento = ''): Promise<{ id: number; sostituito: boolean } | null> {
@@ -118,8 +120,8 @@ export async function ricorda(contenuto: string, fonte: string, argomento = ''):
   })();
 }
 
-/** Quanto un ricordo deve staccarsi dagli altri per dire che c'entra. */
-const STACCO = 0.12;
+/** Da che somiglianza in su un ricordo c'entra, per i modelli misurati (orb-misura, domande in italiano). Per gli altri vale lo stacco dal ricordo di mezzo. */
+const SOGLIE: Record<string, number> = { 'baai/bge-m3': 0.4 }, STACCO = 0.12;
 /** Per significato quando si può, per parole sempre: un ricordo salvato col modello spento non deve sparire. */
 export async function cercaRicordi(domanda: string, quanti = 8, ms?: number): Promise<Ricordo[]> {
   const cerco = parole(domanda), nome = embedder().nome, qui = progettoAttivo();
@@ -132,12 +134,13 @@ export async function cercaRicordi(domanda: string, quanti = 8, ms?: number): Pr
   if (qui !== progettoAttivo()) return []; if (v) righe = leggi();
   const sensi = righe.map((r) => (v && r.vettore && r.modello === nome ? vicinanza(v, JSON.parse(r.vettore)) : null)), noti = sensi.filter((x): x is number => x !== null).sort((a, b) => a - b);
   // Ogni modello ha la sua scala: alcuni danno 0,5 anche a frasi che non c'entrano niente. Conta quanto uno stacca dal ricordo di mezzo.
-  const mezzo = noti.length >= 4 ? noti[noti.length >> 1] : 0.35;
+  const fissa = SOGLIE[nome], mezzo = noti.length >= 4 ? noti[noti.length >> 1] : 0.35;
   return righe.map(({ vettore: _v, modello: _m, ...r }, i) => {
     const sue = parole(`${r.argomento} ${r.contenuto}`);
     const uguali = cerco.filter((p) => sue.some((s) => s === p || (p.length > 4 && s.startsWith(p.slice(0, -1))))).length / cerco.length;
-    const senso = sensi[i] === null ? 0 : (sensi[i]! - mezzo) / (1 - mezzo);
-    return { r, punti: uguali * 0.5 + (senso > STACCO ? senso : 0) };
+    const senso = sensi[i] === null ? 0 : fissa ? (sensi[i]! >= fissa ? sensi[i]! : 0) : (sensi[i]! - mezzo) / (1 - mezzo);
+    // Se il significato si può misurare, una parola in comune da sola non basta: deve esserci almeno metà della domanda.
+    return { r, punti: (v && uguali < 0.5 && !(senso > STACCO) ? 0 : uguali * 0.3) + (senso > STACCO ? senso : 0) };
   }).filter((x) => x.punti > 0).sort((a, b) => b.punti - a.punti || b.r.id - a.r.id).slice(0, quanti).map((x) => x.r);
 }
 

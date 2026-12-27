@@ -40,7 +40,7 @@ function Scelte({ onChiudi }: { onChiudi: () => void }) {
 }
 /** Un link che si aggiorna da solo. Passa da internet: si apre solo premendo, e si spegne con un tasto. */
 function InTempoReale() {
-  const { chatAperta, chats, vita } = useLab(), { d, setD } = useDiretta(true), qui = d.attiva && d.chat === chatAperta, [scrive, setScrive] = useState(true), [conIsola, setConIsola] = useState(true), [entra, setEntra] = useState(true), [costruisce, setCostruisce] = useState(true), [diretto, setDiretto] = useState(true), [errore, setErrore] = useState(''), [attesa, setAttesa] = useState(false), [copiato, setCopiato] = useState(false);
+  const { chatAperta, chats, vita, progetti: { soloChat } } = useLab(), { d, setD } = useDiretta(true), qui = d.attiva && d.chat === chatAperta, [scrive, setScrive] = useState(true), [conIsola, setConIsola] = useState(!soloChat), [entra, setEntra] = useState(true), [costruisce, setCostruisce] = useState(true), [diretto, setDiretto] = useState(true), [errore, setErrore] = useState(''), [attesa, setAttesa] = useState(false), [copiato, setCopiato] = useState(false);
   const fai = async (x: object) => { setErrore(''); setAttesa(true); try { setD(await manda<Diretta>('/api/diretta', x)); } catch (e) { setErrore(messaggio(e)); } finally { setAttesa(false); } };
   const apri = async () => { if (d.attiva && !qui && d.stato !== 'caduta' && !confirm('C\'è già una diretta in un\'altra chat. La chiudo e apro questa?')) return; await fai({ azione: 'apri', chat: chatAperta, titolo: chats.find((c) => c.id === chatAperta)?.titolo ?? '', scrive, conIsola, entra, costruisce, diretto }); };
   const regola = (x: { scrive?: boolean; conIsola?: boolean; entra?: boolean; costruisce?: boolean; diretto?: boolean }) => { if (x.diretto !== undefined) setDiretto(x.diretto); if (x.entra !== undefined) setEntra(x.entra); if (x.costruisce !== undefined) setCostruisce(x.costruisce); if (x.scrive !== undefined) setScrive(x.scrive); if (x.conIsola !== undefined) setConIsola(x.conIsola); if (qui) void fai({ azione: 'regola', ...x }); };
@@ -52,7 +52,7 @@ function InTempoReale() {
       <div className="my-4 space-y-3 border-y border-slate-800 py-4">
         <Interruttore titolo="Può scrivere" nota="I suoi messaggi arrivano in questa chat." attivo={qui ? d.scrive !== false : scrive} onCambia={(v) => regola({ scrive: v })} />
         {(qui ? d.scrive !== false : scrive) && <Interruttore titolo="Parla agli agenti da solo" nota="Sceglie a chi scrivere e quello gli risponde, senza passare da te né da Orb. Per un ospite gli agenti leggono i file di questo progetto e usano web e Python chiuso qui dentro: niente comandi sul PC, niente browser, niente agenti nuovi. Spento, li passi tu uno per uno." attivo={qui ? d.diretto === true : diretto} onCambia={(v) => regola({ diretto: v })} />}
-        <Interruttore titolo="L'isola in 3D" nota="Vede chi si muove e che cosa costruite, mentre succede." attivo={qui ? d.conIsola !== false : conIsola} onCambia={(v) => regola({ conIsola: v })} />
+        {!soloChat && <Interruttore titolo="L'isola in 3D" nota="Vede chi si muove e che cosa costruite, mentre succede." attivo={qui ? d.conIsola !== false : conIsola} onCambia={(v) => regola({ conIsola: v })} />}
         {(qui ? d.conIsola !== false : conIsola) && <><Interruttore titolo="Può entrare sull'isola" nota="Cammina con un corpo suo, anche in prima persona. Tu lo vedi, e lui vede te." attivo={qui ? d.entra !== false : entra} onCambia={(v) => regola({ entra: v })} />
         {(qui ? d.entra !== false : entra) && <Interruttore titolo="Può costruire" nota="Oggetti, stanze e terra. Sposta e toglie solo ciò che ha messo lui." attivo={qui ? d.costruisce !== false : costruisce} onCambia={(v) => regola({ costruisce: v })} />}</>}
       </div>
@@ -64,8 +64,8 @@ function InTempoReale() {
   );
 }
 function Fotografia({ onChiudi }: { onChiudi: () => void }) {
-  const { avvisa, chat, chatAperta, chats } = useLab(), titolo = chats.find((c) => c.id === chatAperta)?.titolo || 'Una chat';
-  const [conIsola, setConIsola] = useState(true), [conFile, setConFile] = useState(true), [passi, setPassi] = useState(true), [p, setP] = useState<Pronta | null>(null), [errore, setErrore] = useState(''), giro = useRef(0);
+  const { avvisa, chat, chatAperta, chats, progetti: { soloChat } } = useLab(), titolo = chats.find((c) => c.id === chatAperta)?.titolo || 'Una chat';
+  const [conIsola, setConIsola] = useState(!soloChat), [conFile, setConFile] = useState(true), [passi, setPassi] = useState(true), [p, setP] = useState<Pronta | null>(null), [errore, setErrore] = useState(''), giro = useRef(0);
   const visibili = chat.filter((m) => m.shown), file = visibili.flatMap((m) => [...(m.file ?? []), ...(m.passi ?? []).filter((x) => x.tool === 'Write' && x.path).map((x) => x.path!)]), haPassi = visibili.some((m) => m.tipo === 'passo');
   useEffect(() => {
     const n = ++giro.current; setP(null); setErrore('');
@@ -80,7 +80,7 @@ function Fotografia({ onChiudi }: { onChiudi: () => void }) {
     <>
         <p className="mb-4 text-[15px] text-slate-400">Una pagina che si apre in qualunque browser, anche sul telefono. È ferma ad adesso: ciò che scrivi dopo non ci finisce.</p>
         <div className="space-y-3 border-y border-slate-800 py-4">
-          <Interruttore titolo="L'isola in 3D" nota="Com'è adesso, da girare con il mouse o con le dita." attivo={conIsola} onCambia={setConIsola} />
+          {!soloChat && <Interruttore titolo="L'isola in 3D" nota="Com'è adesso, da girare con il mouse o con le dita." attivo={conIsola} onCambia={setConIsola} />}
           {haPassi && <Interruttore titolo="I passi di chi lavora" nota="Spento: restano solo le risposte e i risultati." attivo={passi} onCambia={setPassi} />}
           {file.length > 0 && <Interruttore titolo="I file consegnati" nota="Video, immagini e testi di questa chat, da aprire dentro la pagina." attivo={conFile} onCambia={setConFile} />}
         </div>

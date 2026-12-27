@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderOpen, MessageCircle, SquarePen, CornerDownLeft, FileText, Hammer, TreePalm, Moon, Search, Settings2, Square } from 'lucide-react';
 import { useLab } from '../lab/contesto';
-import { VOCI_ALTRE, VOCI_MENU } from './Laterale';
+import { VISTE_ISOLA, VOCI_ALTRE, VOCI_MENU } from './Laterale';
 import { SEZIONI } from './Impostazioni';
 
 type Voce = { id: string; nome: string; gruppo: string; I: typeof TreePalm; fai: () => void };
@@ -14,13 +14,13 @@ export function Comandi({ onChiudi }: { onChiudi: () => void }) {
   const [scelta, setScelta] = useState(0);
   const lista = useRef<HTMLDivElement>(null);
   const tutte = useMemo<Voce[]>(() => [
-    ...[...VOCI_MENU, ...VOCI_ALTRE].map(([v, nome, I]) => ({ id: v, nome, gruppo: 'Vai a', I, fai: () => vai(v) })),
+    ...[...VOCI_MENU, ...VOCI_ALTRE].filter(([v]) => !progetti.soloChat || !VISTE_ISOLA.includes(v)).map(([v, nome, I]) => ({ id: v, nome, gruppo: 'Vai a', I, fai: () => vai(v) })),
     { id: 'progetti', nome: 'Progetti', gruppo: 'Vai a', I: FolderOpen, fai: () => vai('progetti') },
     ...progetti.elenco.progetti.filter((p) => p.id !== progetti.elenco.attivo).map((p) => ({ id: `p-${p.id}`, nome: `Apri ${p.nome}`, gruppo: 'Progetti', I: FolderOpen, fai: () => void progetti.apri(p.id).catch(() => vai('progetti')) })),
     { id: 'nuova', nome: 'Nuova chat', gruppo: 'Azioni', I: SquarePen, fai: () => { nuovaChat(); vai('chat'); } },
     { id: 'aut', nome: vita.stato.autonoma ? "Spegni l'autonomia" : "Accendi l'autonomia", gruppo: 'Azioni', I: Moon, fai: () => void vita.regola({ autonoma: !vita.stato.autonoma }) },
     { id: 'ferma', nome: 'Ferma Orb', gruppo: 'Azioni', I: Square, fai: fermaChiamate },
-    { id: 'costr', nome: 'Costruisci un oggetto 3D', gruppo: 'Azioni', I: Hammer, fai: () => setBuildFullscreen(true) },
+    ...(progetti.soloChat ? [] : [{ id: 'costr', nome: 'Costruisci un oggetto 3D', gruppo: 'Azioni', I: Hammer, fai: () => setBuildFullscreen(true) }]),
     ...chats.filter((c) => c.messaggi.length).map((c) => ({ id: `c-${c.id}`, nome: c.titolo || 'Chat', gruppo: 'Chat', I: MessageCircle, fai: () => { apriChat(c.id); vai('chat'); } })),
     ...SEZIONI.map(([s, nome]) => ({ id: `i-${s}`, nome, gruppo: 'Impostazioni', I: Settings2, fai: () => vai('impostazioni', s) })),
     ...diskMeta.filter((f) => !f.dir).sort((a, b) => b.mtime - a.mtime).map((f) => ({ id: f.path, nome: f.path, gruppo: 'File', I: FileText, fai: () => setViewer(f.path) })),

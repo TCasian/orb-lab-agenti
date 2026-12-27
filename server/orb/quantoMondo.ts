@@ -1,5 +1,6 @@
 import { guidaOggetti } from '../../src/mondo/modelli.ts';
 import { SULL_ISOLA } from '../lavoro.ts';
+import { soloChat } from '../config.ts';
 import { chiedeAzione } from '../risveglio.ts';
 import { LUOGHI, OGGETTI } from '../../src/mondo/catalogo.ts';
 
@@ -26,13 +27,15 @@ const PARLARE = /(?<!\p{L})(parla(re|te|ne)? con|parlatene|discut\p{L}*|mett\p{L
 export function quantoMondo(detto: string, lavora = false, proposte = false, abitanti: string[] = []): QuantoMondo {
   // "Le notizie dal mondo" e "la salute" non sono l'isola.
   const testo = detto.replace(/(?<!\p{L})((dal|nel|del|al|il) mondo|salut\p{L}*)(?!\p{L})/giu, ' ');
-  const lavoro = DI_LAVORO.test(testo);
+  const lavoro = DI_LAVORO.test(testo), altri = () => PARLARE.test(testo) || abitanti.some((n) => new RegExp(`(?<!\\p{L})${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, 'iu').test(testo));
+  // In un progetto di sola chat lo strumento serve soltanto per scrivere a qualcuno.
+  if (soloChat()) return altri() ? 'poco' : 'no';
   if (/(?<!\p{L})(oggetto|pulsante|bottone)(?!\p{L})/iu.test(testo) && /(?<!\p{L})(script|programma)(?!\p{L})/iu.test(testo)) return 'tutto';
   // Inventare un oggetto dell'isola è lavoro sull'isola, anche se dentro c'è uno script.
   if (!proposte && guidaOggetti(detto)) return 'poco';
   if (DISEGNA.test(testo) && !lavoro) return proposte ? 'tutto' : 'poco';
   if (SULL_ISOLA.test(testo) || DEL_MONDO.test(testo) || /(?<!\p{L})(oggetto|modello) 3d(?!\p{L})/iu.test(testo)) return proposte && DISEGNA.test(testo) ? 'tutto' : 'poco';
   // Per parlare con qualcuno lo strumento serve anche nel mezzo di un lavoro.
-  if (PARLARE.test(testo) || abitanti.some((n) => new RegExp(`(?<!\\p{L})${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, 'iu').test(testo))) return 'poco';
+  if (altri()) return 'poco';
   return lavora || (lavoro && chiedeAzione(testo)) ? 'no' : 'poco';
 }

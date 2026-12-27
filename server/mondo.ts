@@ -5,7 +5,7 @@ import { ostruisce, porteAperte } from '../src/mondo/regole.ts';
 import { pulisci, registra } from './registro.ts';
 import fs from 'fs';
 import path from 'path';
-import { percorso, progettoAttivo, STANZA_DIR } from './config.ts';
+import { percorso, progettoAttivo, soloChat, STANZA_DIR } from './config.ts';
 import { randomUUID } from 'crypto';
 import { chiave, emerse, isoleDi, riempita, siPuo, type Isola, type Pianta, type Ritocchi } from '../src/mondo/terreno.ts';
 import { listAgents } from '../agentSwarm.ts';
@@ -311,6 +311,7 @@ export class Mondo {
   }
   /** Una riga per il contesto del turno. Il resto lo si guarda con lo strumento. */
   inBreve(chi: string): string {
+    if (soloChat()) return 'In questo progetto c\'è solo la chat: l\'isola non si vede e non si costruisce. Lo strumento Mondo serve solo per scrivere a qualcuno, con azione "parla".';
     const a = this.chi(chi), s = this.stanza(a.stanza);
     const altri = Object.values(this.s.abitanti).filter((b) => b !== a && b.stanza === s.id).map((b) => b.nome);
     const posta = this.s.posta.filter((p) => p.da !== chi && !p.letta.includes(chi)).length;
@@ -643,6 +644,7 @@ export class Mondo {
   batti(adesso = Date.now()) {
     const h = oraVista(this.s.ora, new Date(adesso));
     legami.nasce(this);
+    if (soloChat()) return; // nessuno la guarda: niente meteo, niente passeggiate
     this.tempo(adesso, h);
     this.gente(adesso, h);
   }

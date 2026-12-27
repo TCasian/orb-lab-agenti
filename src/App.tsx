@@ -5,14 +5,11 @@ import { ApprovazioniPython } from './components/ApprovazioniPython';
 import { Comandi } from './components/Comandi';
 import { Conversazione } from './components/Conversazione';
 import { Impostazioni } from './components/Impostazioni';
-import { Laterale } from './components/Laterale';
-import { Palco } from './components/Palco';
+import { Laterale, VISTE_ISOLA } from './components/Laterale';
 import { AgentiPannello } from './components/pannelli/AgentiPannello';
 import { File } from './components/pannelli/File';
 import { ObiettivoPannello } from './components/pannelli/ObiettivoPannello';
 import { WorkflowPannello } from './components/pannelli/WorkflowPannello';
-import { Progetti } from './components/pannelli/Progetti';
-import { PannelloStanza } from './components/pannelli/PannelloStanza';
 import { Richieste } from './components/pannelli/Richieste';
 import { Visore } from './components/pannelli/Visore';
 import { Icona, Pagina } from './components/pannello';
@@ -21,8 +18,12 @@ import type { Vista } from './lab/tipi';
 import { mmss, useAdesso } from './lab/useAdesso';
 import { useLaboratorio } from './lab/useLaboratorio';
 import { AbilitaPannello } from './components/pannelli/AbilitaPannello';
-import { Registrazioni } from './components/pannelli/Registrazioni';
 
+// Tutto ciò che disegna in 3D si scarica solo se serve: un progetto di sola chat non lo carica mai.
+const Palco = lazy(() => import('./components/Palco').then((m) => ({ default: m.Palco })));
+const Registrazioni = lazy(() => import('./components/pannelli/Registrazioni').then((m) => ({ default: m.Registrazioni })));
+const Progetti = lazy(() => import('./components/pannelli/Progetti').then((m) => ({ default: m.Progetti })));
+const PannelloStanza = lazy(() => import('./components/pannelli/PannelloStanza').then((m) => ({ default: m.PannelloStanza })));
 const BuildStudioPanel = lazy(() => import('./components/BuildStudioPanel').then((m) => ({ default: m.BuildStudioPanel })));
 
 /** Vero finché lo schermo è largo: lì la stanza sta accanto alla conversazione. */
@@ -40,7 +41,8 @@ const ricordato = (k: string, base: boolean) => { try { const v = localStorage.g
  */
 export default function App() {
   const lab = useLaboratorio();
-  const { activeRoom, sguardo, buildFullscreen, builtObjects, daDecidere, editingBuiltObj, handleInteractBuiltObject, handleRemoveBuiltObject, handleRotateBuiltObject, handleUpdateBuiltObject, live, liveView, orbBusy, placeBuiltObjectInActiveRoom, runId, setBuildFullscreen, setBuiltObjects, setEditingBuiltObj, setLiveView, vai, vista, vita } = lab;
+  const { activeRoom, sguardo, buildFullscreen, builtObjects, daDecidere, editingBuiltObj, handleInteractBuiltObject, handleRemoveBuiltObject, handleRotateBuiltObject, handleUpdateBuiltObject, live, liveView, orbBusy, placeBuiltObjectInActiveRoom, runId, setBuildFullscreen, setBuiltObjects, setEditingBuiltObj, setLiveView, vai, vista: voluta, vita, progetti: { conIsola, soloChat } } = lab;
+  const vista = soloChat && VISTE_ISOLA.includes(voluta) ? 'chat' : voluta;
   const largo = useLargo();
   const [stretto, setStretto] = useState(() => ricordato('orb-menu-stretto', false));
   const [stanzaAperta, setStanzaAperta] = useState(() => ricordato('orb-stanza-aperta', true));
@@ -56,7 +58,7 @@ export default function App() {
   const inStanza = vista === 'stanza';
   // Il browser che lavora va visto: se è acceso si apre anche con la stanza chiusa.
   const guida = liveView === 'full' || Boolean(live?.manuale);
-  const accanto = vista === 'chat' && largo && stanzaAperta;
+  const accanto = conIsola && vista === 'chat' && largo && stanzaAperta;
   const palco = inStanza || accanto || guida;
 
   return (
@@ -78,26 +80,26 @@ export default function App() {
                 <div className="absolute right-3 top-3 z-20 hidden items-center gap-1 lg:flex">
                   {runId && <Registrazione />}
                   {live?.attivo && !accanto && <Icona nome="Guarda il browser" onClick={() => setLiveView('full')}><AppWindow /></Icona>}
-                  {largo && !stanzaAperta && <Icona nome="Mostra l'isola" onClick={() => setStanzaAperta(true)}><PanelRight /></Icona>}
+                  {largo && conIsola && !stanzaAperta && <Icona nome="Mostra l'isola" onClick={() => setStanzaAperta(true)}><PanelRight /></Icona>}
                 </div>
               )}
               {vista === 'chat' ? <Conversazione key={lab.chatAperta} conStanza={accanto} />
-                : inStanza ? <PannelloStanza />
+                : inStanza ? <Suspense fallback={null}><PannelloStanza /></Suspense>
                 : ['impostazioni', 'diario', 'memoria', 'accessi', 'compiti'].includes(vista) ? <Impostazioni />
                 : vista === 'file' ? <File />
                 : vista === 'agenti' ? <AgentiPannello />
-                : vista === 'progetti' ? <Progetti />
+                : vista === 'progetti' ? <Suspense fallback={null}><Progetti /></Suspense>
                 : vista === 'obiettivo' ? <ObiettivoPannello />
                 : vista === 'workflow' ? <WorkflowPannello />
-                : vista === 'registra' ? <Registrazioni />
+                : vista === 'registra' ? <Suspense fallback={null}><Registrazioni /></Suspense>
                 : vista === 'abilita' ? <AbilitaPannello />
                 : <Pagina titolo="Richieste" nota="Ciò che aspetta una tua decisione."><Richieste /></Pagina>}
             </main>
-            {palco && <Palco accanto={accanto && !guida} onChiudi={() => (guida ? setLiveView('pip') : setStanzaAperta(false))} />}
+            {palco && <Suspense fallback={<div className="flex-1" />}><Palco accanto={accanto && !guida} onChiudi={() => (guida ? setLiveView(soloChat ? 'off' : 'pip') : setStanzaAperta(false))} /></Suspense>}
           </div>
 
-          <nav aria-label="Sezioni principali" className="grid shrink-0 grid-cols-5 border-t border-slate-800 bg-lato pb-[env(safe-area-inset-bottom)] lg:hidden">
-            {([['obiettivo', 'Obiettivo', Target], ['chat', 'Orb', MessageCircle], ['stanza', 'Isola', TreePalm], ['richieste', 'Richieste', Inbox]] as Array<[Vista, string, typeof TreePalm]>).map(([v, n, I]) => (
+          <nav aria-label="Sezioni principali" className="grid shrink-0 auto-cols-fr grid-flow-col border-t border-slate-800 bg-lato pb-[env(safe-area-inset-bottom)] lg:hidden">
+            {([['obiettivo', 'Obiettivo', Target], ['chat', 'Orb', MessageCircle], ['stanza', 'Isola', TreePalm], ['richieste', 'Richieste', Inbox]] as Array<[Vista, string, typeof TreePalm]>).filter(([v]) => !soloChat || !VISTE_ISOLA.includes(v)).map(([v, n, I]) => (
               <button key={v} type="button" aria-current={vista === v ? 'page' : undefined} onClick={() => vai(v)} className={`relative flex flex-col items-center gap-1 py-2 text-xs cursor-pointer ${vista === v ? 'font-medium text-slate-50' : 'text-slate-400'}`}>
                 <I className="h-[22px] w-[22px]" strokeWidth={vista === v ? 2.2 : 1.8} aria-hidden />{n}
                 {v === 'richieste' && daDecidere > 0 && <span className="absolute left-1/2 top-1 ml-1.5 min-w-[18px] rounded-full bg-sky-500 px-1 text-center text-[11px] font-semibold leading-[18px] text-slate-950">{daDecidere}</span>}

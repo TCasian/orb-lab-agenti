@@ -8,7 +8,7 @@ import type { BackdropMode, SizeOption } from '../lab/useCorpo';
 
 /** La parte grande della pagina: l'isola, la mascotte o il browser. */
 export function Palco({ accanto, onChiudi }: { accanto: boolean; onChiudi: () => void }) {
-  const { activeCharacter, autoSpin, backdrop, buildFullscreen, controllaBrowser, handPose, live, liveView, mood, mouth, rotation, setAutoSpin, setBackdrop, setLiveView, setRotation, setSize, size, speed, stageMode, toccaBrowser } = useLab();
+  const { activeCharacter, autoSpin, backdrop, buildFullscreen, controllaBrowser, handPose, live, liveView, mood, mouth, rotation, setAutoSpin, setBackdrop, setLiveView, setRotation, setSize, size, speed, stageMode, toccaBrowser, progetti } = useLab();
   const stageSurfaceClass =
     backdrop === 'dark' ? 'bg-[#1f1e1b] text-slate-100' : backdrop === 'transparent' ? 'checker-transparent text-slate-100' : 'bg-white text-[#1f1e1b]';
 
@@ -23,7 +23,7 @@ export function Palco({ accanto, onChiudi }: { accanto: boolean; onChiudi: () =>
               </div>
             )}
 
-            {stageMode === 'room' && !buildFullscreen ? (
+            {!progetti.conIsola ? null : stageMode === 'room' && !buildFullscreen ? (
               <Isola accanto={accanto} />
             ) : stageMode === 'solo' ? (
               <div className={`w-full h-full flex flex-col items-center justify-center gap-4 p-6 ${stageSurfaceClass}`}>

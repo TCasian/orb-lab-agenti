@@ -14,7 +14,7 @@ const srv = http.createServer((q, r) => { let b = ''; q.on('data', (c) => { b +=
   r.end(JSON.stringify({ data: x.input.map((t, index) => ({ index, embedding: [...SENSI.map((s) => (s.test(t) ? 1 : 0)), 1] })).reverse() }));
 }); });
 await new Promise((k) => srv.listen(0, '127.0.0.1', k));
-delete process.env.ORB_EMBEDDING_URL; delete process.env.ORB_EMBEDDING_MODEL;
+delete process.env.ORB_EMBEDDING_URL; process.env.ORB_EMBEDDING_MODEL = 'nvidia/nemotron-3.5-embed-8b:free';
 Object.assign(process.env, { ORB_MEMORIA_DIR: T, OPENROUTER_API_KEY: 'finta', ORB_OPENROUTER_URL: `http://127.0.0.1:${srv.address().port}` });
 const M = await import('../server/sharedMemory.ts');
 test.after(() => { M.chiudiMemoria(); srv.close(); srv.closeAllConnections(); fs.rmSync(T, { recursive: true, force: true }); });

@@ -26,7 +26,8 @@ export function elencoProgetti() {
   }).sort((a, b) => Number(b.id === attivo) - Number(a.id === attivo) || b.aperto.localeCompare(a.aperto)) };
 }
 
-const pulito = (o: { capo?: unknown; nome?: unknown; descrizione?: unknown; colore?: unknown; claude?: unknown }): Partial<Progetto> => ({
+const pulito = (o: { soloChat?: unknown; capo?: unknown; nome?: unknown; descrizione?: unknown; colore?: unknown; claude?: unknown }): Partial<Progetto> => ({
+  ...(typeof o.soloChat === 'boolean' ? { soloChat: o.soloChat } : {}),
   ...(typeof o.nome === 'string' && o.nome.trim() ? { nome: o.nome.trim().slice(0, 48) } : {}), ...(typeof o.descrizione === 'string' ? { descrizione: o.descrizione.trim().slice(0, 1500) } : {}),
   ...(typeof o.colore === 'string' && /^#[0-9a-f]{6}$/i.test(o.colore) ? { colore: o.colore } : {}), ...(o.capo === null || o.capo === '' ? { capo: null } : typeof o.capo === 'string' ? { capo: o.capo.slice(0, 24) } : {}), ...(o.claude === null ? { claude: null } : Array.isArray(o.claude) ? { claude: o.claude.map(String).slice(0, 8) } : {}),
 });
@@ -40,11 +41,11 @@ export function separa(): void {
   const casa = (n: string) => nati.map(({ p, u }) => ({ p, t: Math.min(u[`nato:${n}`] ?? Infinity, u[`qui:${n}`] ?? Infinity) })).filter((x) => x.t < Infinity && tutti.includes(x.p)).sort((a, b) => a.t - b.t)[0]?.p.id ?? (tutti.find((p) => p.id === d.attivo) ?? tutti[0]).id;
   const nomi = nomiInvitati().map((n) => ({ n, id: casa(n) })); for (const p of tutti) p.claude = nomi.filter((x) => x.id === p.id).map((x) => x.n); salvaProgetti(d);
 }
-export function creaProgetto(o: { nome?: unknown; descrizione?: unknown; colore?: unknown; claude?: unknown }): string {
+export function creaProgetto(o: { soloChat?: unknown; nome?: unknown; descrizione?: unknown; colore?: unknown; claude?: unknown }): string {
   const d = leggiProgetti(), p = pulito(o); if (!p.nome) throw new Error('dagli un nome'); if (d.progetti.length >= MASSIMO) throw new Error(`ci sono già ${MASSIMO} progetti: archiviane uno`);
   const base = p.nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'progetto'; let id = base, i = 2; while (id === 'casa' || d.progetti.some((x) => x.id === id) || fs.existsSync(cartellaDi(id))) id = `${base}-${i++}`;
   fs.mkdirSync(stanzaIn(id), { recursive: true });
-  const ora = new Date().toISOString(); salvaProgetti({ ...d, progetti: [...d.progetti, { id, nome: p.nome, descrizione: p.descrizione ?? '', colore: p.colore ?? COLORI[d.progetti.length % COLORI.length], creato: ora, aperto: ora, claude: p.claude ?? [] }] }); separa(); return id;
+  const ora = new Date().toISOString(); salvaProgetti({ ...d, progetti: [...d.progetti, { id, nome: p.nome, descrizione: p.descrizione ?? '', colore: p.colore ?? COLORI[d.progetti.length % COLORI.length], creato: ora, aperto: ora, claude: p.claude ?? [], ...(p.soloChat ? { soloChat: true } : {}) }] }); separa(); return id;
 }
 export function cambiaProgetto(id: string, o: object): void { const d = leggiProgetti(), p = d.progetti.find((x) => x.id === id); if (!p) throw new Error('quel progetto non c\'è'); Object.assign(p, pulito(o)); salvaProgetti(d); }
 

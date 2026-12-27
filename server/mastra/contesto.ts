@@ -1,5 +1,5 @@
 import type { QuantoMondo } from '../orb/quantoMondo.ts';
-import { ilProgetto } from '../config.ts';
+import { ilProgetto, soloChat } from '../config.ts';
 
 /**
  * Il contesto di un turno, ridotto a ciò che serve.
@@ -85,6 +85,7 @@ export function contestoTurno(roomState: unknown, memoria: string, esiti: string
       .replace('%BROWSER%', extra.browser ? 'Se una pagina non si legge così, o bisogna cliccare, usa Browser: puoi girare liberamente; ogni invio passa dalle regole dell\'Architetto, te le dice il Browser. Se trovi un CAPTCHA fermati e dillo a lui.' : 'Non hai un browser e non puoi pubblicare.'),
     extra.agenti && `[Agenti] Con lo strumento Agenti crei altri agenti, diversi da te, e affidi a ciascuno una missione che porta avanti da solo finché non la finisce o lo spegni. ${extra.agenti}`,
     extra.isola && mondo !== 'no' && `[L'isola] ${extra.isola} Il lavoro viene prima.`,
+    soloChat() && '[Solo chat] In questo progetto l\'isola non c\'è: non nominarla e non proporre di costruirci. Rispondi con il risultato e i file, in breve, senza raccontare ogni passaggio.',
     progetto(),
     extra.obiettivo,
     coach(roomState),

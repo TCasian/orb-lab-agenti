@@ -8,7 +8,7 @@ import fs from 'fs';
 import pathMod from 'path';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { MIME, STANZA_DIR } from '../config.ts';
+import { MIME, STANZA_DIR, soloChat } from '../config.ts';
 import { modifica, safeStanzaPath, versionedWrite } from '../stanzaFs.ts';
 import { erroreSintassi } from '../controlloCodice.ts';
 import { cercaRepo, guardaRepo, leggiFileRepo, nomeRepo, scaricaRepo } from '../github.ts';
@@ -498,6 +498,7 @@ Es: {"azione":"usa","oggetto":"cavalletto","testo":"il mare di notte"}`,
       if (signal?.aborted) return { ok: false, risultato: "TURNO ANNULLATO dall'Architetto: fermati." };
       const m = mondo();
       if (!m) return { ok: false, risultato: "NON FATTO: l'isola non è ancora sveglia." };
+      if (soloChat() && azione !== 'parla') return { ok: false, risultato: 'NON FATTO: questo progetto è solo chat, senza isola. Qui Mondo serve solo con azione "parla". Consegna file e parole.' };
       const costruisce = ['costruisci', 'stanza', 'sposta', 'togli'].includes(azione);
       if (costruisce && (caps.build === false && !io.scriviSolo || caps.oggettiLiberi === false)) return { ok: false, risultato: "AZIONE BLOCCATA: l'Architetto non permette di costruire." };
       if (ospite && ['sposta', 'togli'].includes(azione)) return { ok: false, risultato: 'NON FATTO: per un ospite si aggiunge soltanto, non si sposta e non si toglie.' };
