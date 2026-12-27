@@ -6,6 +6,8 @@
  * dei compiti sono quelli veri di Orb Lab. Due errori sono messi apposta, per far vedere chi li ferma:
  * uno script che prova a leggere fuori dalla sua cartella, e un totale che non torna.
  */
+import * as aula from './aula.mjs';
+import * as decidono from './decidono.mjs';
 import * as fiocchi from './fiocchi.mjs';
 import { dice, leggiOggetto, usa } from './pezzi.mjs';
 
@@ -99,16 +101,17 @@ function giudica(p) {
 const testoDi = (m) => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.map((c) => c.text ?? '').join('\n') : '');
 const AUTO = { PIANO, COPIONI, giudica };
 /** Di quale lavoro si parla: lo dice il traguardo, che sta in ogni richiesta. */
-const quale = (t) => (/fiocco di neve/i.test(t) ? fiocchi : /elettric/i.test(t) ? AUTO : null);
+const quale = (t) => (/studiare Python/i.test(t) ? aula : /Adesso vivete qui/i.test(t) ? decidono : /fiocco di neve/i.test(t) ? fiocchi : /elettric/i.test(t) ? AUTO : null);
 /** Da una richiesta alla risposta. Senza memoria: tutto ciò che serve è nella richiesta. */
 export function risposta(d) {
-  const tutto = d.messages.map(testoDi).join('\n'), io = /Sei (Nora|Leo|Mira), un agente creato/.exec(tutto)?.[1], ultimoUtente = d.messages.findLastIndex((m) => m.role === 'user'), chiesto = testoDi(d.messages[ultimoUtente]), s = quale(chiesto) ?? quale(tutto);
-  if (/Dividi il traguardo/.test(chiesto)) return { testo: s ? JSON.stringify(s.PIANO) : 'Nella demo conosco due lavori soli: le due auto e il fiocco di neve.' };
+  const tutto = d.messages.map(testoDi).join('\n'), io = /Sei (Nora|Leo|Mira|Elio), un agente creato/.exec(tutto)?.[1], ultimoUtente = d.messages.findLastIndex((m) => m.role === 'user'), chiesto = testoDi(d.messages[ultimoUtente]), s = quale(chiesto) ?? quale(tutto);
+  if (/Dividi il traguardo/.test(chiesto)) return { testo: s ? JSON.stringify(s.PIANO) : 'Nella demo conosco pochi lavori: le due auto, il fiocco di neve, la stanza per studiare Python e la vita sull\'isola.' };
   if (/Il compito è fatto\?/.test(chiesto) && s) return { testo: JSON.stringify(s.giudica(chiesto)) };
   if (io && s && d.tools?.length) {
-    const dopo = d.messages.slice(ultimoUtente + 1), passo = dopo.filter((m) => m.role === 'tool').length, l = io === 'Leo' && /è stato controllato e rimandato/.test(chiesto) ? s.COPIONI['Leo di nuovo'] : s.COPIONI[io], x = l[Math.min(passo, l.length - 1)];
+    const dopo = d.messages.slice(ultimoUtente + 1), passo = dopo.filter((m) => m.role === 'tool').length, c = io === 'Leo' && /è stato controllato e rimandato/.test(chiesto) ? s.COPIONI['Leo di nuovo'] : s.COPIONI[io], l = typeof c === 'function' ? c(chiesto) : c, x = l[Math.min(passo, l.length - 1)];
     return typeof x === 'function' ? x(`${chiesto}\n${dopo.map(testoDi).join('\n').replace(/\\n/g, '\n').replace(/\\"/g, '"')}`) : x;
   }
+  const parla = /^Sei (\w+)\. /m.exec(tutto)?.[1]; if (!d.tools?.length && parla) { const x = /ciclo|giri|range/i.test(chiesto) ? aula.PAROLE[parla] : decidono.PAROLE[parla]; if (x) return { testo: x }; }
   if (/"mosse"/.test(chiesto)) return { testo: '{"mosse":[]}' };
   return dice('Questa è la demo: le mie parole sono scritte prima. Apri Obiettivo o Workflow per vedere la squadra al lavoro.');
 }

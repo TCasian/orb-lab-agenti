@@ -1,17 +1,18 @@
 /**
- * npm run sito: dalla demo a pagine sole, che si aprono ovunque senza server. Con "-- fiocchi" fa quella del fiocco di neve, con "-- oggetti" quella degli oggetti.
+ * npm run sito: dalla demo a pagine sole, che si aprono ovunque senza server. Con "-- fiocchi" fa quella del fiocco di neve, con "-- aula" la stanza di Python, con "-- oggetti" quella degli oggetti.
  * Fa girare la demo da capo, aspetta che finisca, e mette nella pagina la registrazione.
  */
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync, spawn } from 'node:child_process';
 import { copri } from '../server/condivisione.ts';
-const QUALE = ['fiocchi', 'oggetti'].find((x) => process.argv.includes(x)) ?? 'auto', PAGINE = {
+const QUALE = ['fiocchi', 'aula', 'oggetti'].find((x) => process.argv.includes(x)) ?? 'auto', PAGINE = {
   auto: { esce: 'index.html', file: 'agenti/mira/pagina.html', titolo: 'Una squadra di agenti AI fa un lavoro insieme, e controlla ogni pezzo.', racconto: 'Verso metà Leo prova a leggere un file che non gli spetta, poi sbaglia un totale. Nessuno dei due errori arriva in fondo.' },
   fiocchi: { esce: 'fiocchi.html', file: 'agenti/mira/fiocco.html', titolo: 'Tre agenti fanno crescere un fiocco di neve, cella per cella.', racconto: 'La simulazione gira davvero. Al primo tentativo due bracci su sei non crescono: il controllo li misura, se ne accorge e rimanda il lavoro.' },
+  aula: { esce: 'aula.html', file: 'agenti/elio/lezione.md', titolo: 'Gli agenti costruiscono una stanza per studiare Python.', racconto: 'La stanza, il professore e gli oggetti li hanno fatti loro. Toccando un oggetto parte uno script Python vero.' },
 }, P = PAGINE[QUALE];
 const radice = path.resolve(import.meta.dirname, '..'), D = path.join(radice, '.demo'), dormi = (ms) => new Promise((r) => setTimeout(r, ms)), PORTA = '3190';
 fs.rmSync(D, { recursive: true, force: true, maxRetries: 3 }); // un giro vecchio non deve sembrare quello nuovo
 if (QUALE === 'oggetti') { const f = path.join(radice, 'sito/oggetti.html'); execFileSync(process.execPath, [path.join(radice, 'server/condivisa-build.mjs'), f, 'src/oggetti.tsx'], { cwd: radice, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production' } }); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('<meta name="robots" content="noindex" />', '').replace('%TITOLO%', 'Orb Lab: gli oggetti dell\'isola').replace('%DATI%', '{}')); console.log(`Fatto: oggetti.html, ${Math.round(fs.statSync(f).size / 1024)} KB`); process.exit(0); }
-const demo = spawn(process.execPath, [path.join(radice, 'demo/avvia.mjs'), '--subito', ...(QUALE === 'fiocchi' ? ['fiocchi'] : [])], { cwd: radice, env: { ...process.env, PORT: PORTA }, stdio: 'inherit' });
+const demo = spawn(process.execPath, [path.join(radice, 'demo/avvia.mjs'), '--subito', ...(['fiocchi', 'aula'].includes(QUALE) ? [QUALE] : [])], { cwd: radice, env: { ...process.env, PORT: PORTA }, stdio: 'inherit' });
 try {
   const inizio = Date.now(), leggi = () => { try { return JSON.parse(fs.readFileSync(path.join(D, 'obiettivo.json'), 'utf8')); } catch { return null; } };
   while (leggi()?.stato !== 'finito') { if (Date.now() - inizio > 240_000) throw new Error('la demo non è arrivata in fondo'); await dormi(1000); }

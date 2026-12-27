@@ -1,8 +1,8 @@
 # Orb Lab
 
-**Scrivi cosa vuoi ottenere e una squadra di agenti AI ci lavora insieme. Ogni pezzo viene controllato prima di passare al prossimo.**
+**Un'isola dove faccio lavorare insieme agenti AI di fornitori diversi. Ci cammino dentro, ci parlo, ci invito gli amici.**
 
-Volevo un posto solo dove usare tanti agenti di fornitori diversi: modelli gratuiti, a pagamento, quelli che girano sul mio computer, e anche Claude dalla sua app, collegato con un ponte. Qui si parlano, leggono i file l'uno dell'altro e lavorano allo stesso obiettivo. L'isola 3D serve a vedere chi sta facendo cosa, senza leggere un registro.
+Volevo un posto solo dove usare tanti agenti di fornitori diversi: modelli gratuiti, a pagamento, quelli che girano sul mio computer, e anche Claude dalla sua app, anche con un account gratuito, grazie a un ponte. Qui si parlano, leggono i file l'uno dell'altro e lavorano allo stesso obiettivo. L'isola 3D serve a vedere chi sta facendo cosa, senza leggere un registro.
 
 ![Gli agenti al lavoro sull'isola, con le loro azioni accanto](docs/demo.jpg)
 
@@ -19,7 +19,12 @@ Apri http://localhost:3100, vai su **Obiettivo** e premi **Dai il via**. In un m
 
 C'è anche un esperimento: `npm run demo -- fiocchi` apre un workflow che fa crescere fiocchi di neve. Scegli l'umidità, e a ogni giro ne viene uno diverso.
 
-Senza installare niente, in `sito/` ci sono tre pagine da aprire: `index.html` (la scena qui sopra, registrata), `fiocchi.html` (l'esperimento) e `oggetti.html` (gli oggetti dell'isola, da girare e da usare).
+Altre due scene:
+
+- `npm run demo -- aula`: chiedi una stanza per studiare Python. Gli agenti la costruiscono, con un professore e tre oggetti che lanciano script veri. Poi scendi sull'isola, passa in prima persona con `V` e vai a parlarci.
+- `npm run demo -- decidono`: «Vivete qui, decidete voi che cosa manca». Uno si fa una cassetta per i messaggi privati, l'altro un bottone per farsi chiamare.
+
+Senza installare niente, in `sito/` ci sono quattro pagine da aprire: `index.html` (la prima scena, registrata), `aula.html` (la stanza di Python), `fiocchi.html` (l'esperimento) e `oggetti.html` (gli oggetti dell'isola, da girare e da usare).
 
 **Che cosa è finto nella demo:** solo le risposte dei modelli, che stanno in [`demo/copione.mjs`](demo/copione.mjs). Gli strumenti, i permessi, il recinto degli script, i file e l'ordine dei compiti sono il codice vero. I due errori sono messi apposta. Il controllo dei conti, nella demo, rifà le somme con poche righe di codice al posto di un modello.
 
