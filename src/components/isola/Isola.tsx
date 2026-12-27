@@ -115,7 +115,7 @@ export function Isola({ accanto, rivedi = 0, regia = '' }: { accanto: boolean; /
 
   // ── La scena: si crea una volta sola ──
   function accendi(dove: HTMLDivElement) {
-    const leggero = detectSoftwareGl(), renderer = createStudioRenderer(leggero);
+    const leggero = detectSoftwareGl(), telefono = matchMedia('(pointer: coarse)').matches, renderer = createStudioRenderer(leggero, telefono);
     renderer.setSize(dove.clientWidth || 800, dove.clientHeight || 500);
     dove.replaceChildren(renderer.domElement);
     renderer.domElement.style.touchAction = 'none';
@@ -129,11 +129,11 @@ export function Isola({ accanto, rivedi = 0, regia = '' }: { accanto: boolean; /
      * Quanto si può chiedere a questa scheda video. Si parte alti e si scende da soli se i fotogrammi arrivano in ritardo:
      * prima la nitidezza, poi l'erba, poi le ombre. Il livello resta per la prossima volta.
      */
-    const LIVELLI = [{ px: 2, erba: 1, ombre: 3, luci: 5 }, { px: 1.6, erba: 0.6, ombre: 5, luci: 4 }, { px: 1.3, erba: 0.35, ombre: 8, luci: 3 }, { px: 1, erba: 0.15, ombre: 14, luci: 2 }], resa = { l: leggero ? 3 : 0, somma: 0, n: 0, giro: 0, prima: 0, bene: 0, salite: 0 };
+    const LIVELLI = [{ px: 2, erba: 1, ombre: 3, luci: 5 }, { px: 1.6, erba: 0.6, ombre: 5, luci: 4 }, { px: 1.3, erba: 0.35, ombre: 8, luci: 3 }, { px: 1, erba: 0.15, ombre: 14, luci: 2 }], resa = { l: leggero ? 3 : telefono ? 2 : 0, somma: 0, n: 0, giro: 0, prima: 0, bene: 0, salite: 0 };
     try { resa.l = Math.max(resa.l, Math.min(3, Number(localStorage.getItem('orb-qualita')) || 0)); } catch { /* si riparte dal meglio */ }
     const qualita = (l: number) => { resa.l = l; const k = LIVELLI[l]; renderer.setPixelRatio(leggero ? 0.75 : Math.min(k.px, Math.max(window.devicePixelRatio || 1, [1.5, 1.25, 1, 1][l]))); intorno.dirada(k.erba); try { localStorage.setItem('orb-qualita', String(l)); } catch { /* pazienza */ } };
     const gusci = new Map<string, { firma: string; gruppo: THREE.Group }>(), messi = new Map<string, Messo>(), viventi = new Map<string, Vivente>(), micio: { v: Vivente | null } = { v: null };
-    const luci = Array.from({ length: leggero ? 2 : 5 }, () => { const l = new THREE.PointLight('#ffca80', 0, 6.5, 1.7); scena.add(l); return l; });
+    const luci = Array.from({ length: leggero || telefono ? 2 : 5 }, () => { const l = new THREE.PointLight('#ffca80', 0, 6.5, 1.7); scena.add(l); return l; });
     const segno = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.28, 28), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.8, depthWrite: false })); segno.rotation.x = -Math.PI / 2; segno.position.y = 0.05; segno.visible = false; scena.add(segno);
     const cerchio = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: '#ffd24a', transparent: true, opacity: 0.95, depthWrite: false })); cerchio.rotation.x = -Math.PI / 2; cerchio.position.y = 0.05; cerchio.visible = false; scena.add(cerchio);
     let fermo = false;
@@ -416,14 +416,19 @@ export function Isola({ accanto, rivedi = 0, regia = '' }: { accanto: boolean; /
       w.muove = THREE.MathUtils.damp(w.muove, mosso ? 1 : 0, 9, dt); return mosso;
     };
     const gira = (da: number, a: number, k: number) => { const d = Math.atan2(Math.sin(a - da), Math.cos(a - da)); return da + d * Math.min(1, k); };
+    // Fuori dallo schermo non si disegna: dentro un'altra pagina l'isola continuava a girare anche dopo averla passata.
+    let inVista = true; const vista = new IntersectionObserver(([e]) => { if (e.isIntersecting === inVista) return; inVista = e.isIntersecting; cancelAnimationFrame(id); if (inVista && !fermo) { resa.prima = performance.now(); id = requestAnimationFrame(passo); } }); vista.observe(dove);
+    // Sul telefono 30 fotogrammi: fluido uguale, e non scalda.
+    const minimo = telefono ? 30 : 11.5, tardi = telefono ? 42 : 21;
     const passo = () => {
-      if (fermo) return; id = requestAnimationFrame(passo);
+      if (fermo || !inVista) return; id = requestAnimationFrame(passo);
       // Oltre i 60-80 fotogrammi non si vede differenza, e la scheda video scalda per niente.
-      const ades = performance.now(), da = ades - resa.prima; if (da < 11.5) return; resa.prima = ades;
-      if (da < 200 && document.hasFocus()) {
+      const ades = performance.now(), da = ades - resa.prima; if (da < minimo) return; resa.prima = ades;
+      // Dentro un'altra pagina il fuoco non c'è finché non si tocca: lì basta che si veda.
+      if (da < 200 && (document.hasFocus() || window.self !== window.top)) {
         // Conta quanti fotogrammi sono lenti, non quanto: uno scatto isolato non vuol dire che la scheda non ce la fa.
         // I primi secondi non contano (si sta ancora caricando), e quando torna veloce si risale: una volta scesa, prima restava sgranata per sempre.
-        if (ades > 14_000 && da > 21) resa.somma++; if (++resa.n >= 120) { if (resa.somma > 70 && resa.l < 3) { qualita(resa.l + 1); resa.bene = 0; } else if (resa.somma < 6 && resa.l > 0 && !leggero) { if (++resa.bene >= 4 + resa.salite * 10) { resa.bene = 0; resa.salite++; qualita(resa.l - 1); } } else resa.bene = 0; resa.somma = resa.n = 0; }
+        if (ades > (telefono ? 5_000 : 14_000) && da > tardi) resa.somma++; if (++resa.n >= (telefono ? 60 : 120)) { if (resa.somma > (telefono ? 30 : 70) && resa.l < 3) { qualita(resa.l + 1); resa.bene = 0; } else if (resa.somma < 6 && resa.l > 0 && !leggero && !telefono) { if (++resa.bene >= 4 + resa.salite * 10) { resa.bene = 0; resa.salite++; qualita(resa.l - 1); } } else resa.bene = 0; resa.somma = resa.n = 0; }
       }
       if (++resa.giro % LIVELLI[resa.l].ombre === 0) renderer.shadowMap.needsUpdate = true;
       const grezzo = orologio.getDelta(); saltato += grezzo; if (leggero && saltato < 0.09) return; const ritmo = vivo.current.rivedi || 1, dt = Math.min(0.06, saltato) * Math.min(1, ritmo), svelto = Math.min(0.06, saltato) * ritmo; saltato = 0; const t = orologio.elapsedTime;
@@ -559,7 +564,7 @@ export function Isola({ accanto, rivedi = 0, regia = '' }: { accanto: boolean; /
       aggiornaStanze, aggiornaGente, aggiornaCantiere, leva, inquadra: () => { inquadra = true; }, guarda: (s: Stanza) => { muoviCamera = new THREE.Vector3(s.gridX * PASSO, 0.55, s.gridZ * PASSO); },
       viaggia: (s: Stanza) => { const io = viventi.get('Architetto'); if (io) { const p = postoLibero(s, 14, raggio) ?? { x: 0, z: 150 }; incammina(io, vivo.current.stanze, s.id, p.x, p.z); io.vel = Math.max(3.4, io.vel); mio.arrivo = null; } },
       salta: () => { if (mio.y <= 0) mio.salto = Math.sqrt(20 * vivo.current.passo.salto); }, aggancia,
-      spegni: () => { fermo = true; cancelAnimationFrame(id); ro.disconnect(); window.removeEventListener('pointermove', suMuovi); window.removeEventListener('pointermove', suGuarda); window.removeEventListener('pointerup', suSu); window.removeEventListener('keydown', suTasto); window.removeEventListener('keyup', viaTasto); window.removeEventListener('blur', viaTutti); document.removeEventListener('pointerlockchange', suAggancio); controlli.dispose(); butta(scena); renderer.dispose(); renderer.forceContextLoss(); },
+      spegni: () => { fermo = true; cancelAnimationFrame(id); vista.disconnect(); ro.disconnect(); window.removeEventListener('pointermove', suMuovi); window.removeEventListener('pointermove', suGuarda); window.removeEventListener('pointerup', suSu); window.removeEventListener('keydown', suTasto); window.removeEventListener('keyup', viaTasto); window.removeEventListener('blur', viaTutti); document.removeEventListener('pointerlockchange', suAggancio); controlli.dispose(); butta(scena); renderer.dispose(); renderer.forceContextLoss(); },
     };
   }
   const coloreOrb = useRef(activeCharacter.colorTheme.primary); coloreOrb.current = activeCharacter.colorTheme.primary;

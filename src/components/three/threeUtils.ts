@@ -16,9 +16,9 @@ export function detectSoftwareGl(): boolean {
   }
 }
 
-export function createStudioRenderer(isSoftwareGl: boolean): THREE.WebGLRenderer {
+export function createStudioRenderer(isSoftwareGl: boolean, telefono = false): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({
-    antialias: !isSoftwareGl,
+    antialias: !isSoftwareGl && !telefono,
     powerPreference: 'high-performance',
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
