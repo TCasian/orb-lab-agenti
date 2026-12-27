@@ -153,7 +153,7 @@ test('la pagina del ponte è JavaScript valido', async () => {
   const p = fs.readFileSync('claude/ponte.html', 'utf8'), f = path.join(dir, 'ponte.mjs'); fs.writeFileSync(f, p.slice(p.indexOf('<script type="module">') + 22, p.lastIndexOf('</script>'))); await new Promise((ok, ko) => execFile(process.execPath, ['--check', f], (e, _s, giu) => (e ? ko(new Error(giu)) : ok())));
 });
 test('le finestre aperte si riconoscono dalla loro cartella', () => {
-  assert.deepEqual(cartelleDa('"C:\\x\\claude.exe" --user-data-dir=C:\\Finestre\\B\r\n"C:\\x\\claude.exe" "--user-data-dir=C:\\I miei\\A" --foo\r\n"C:\\x\\claude.exe" --user-data-dir="C:\\Due parole\\C" --z\r\n"C:\\x\\claude.exe"\r\n'), ['C:\\Finestre\\B', 'C:\\Due parole\\C', 'C:\\I miei\\A']);
+  assert.deepEqual(cartelleDa('"C:\\x\\claude.exe" --user-data-dir=C:\\Cartelle\\B\r\n"C:\\x\\claude.exe" "--user-data-dir=C:\\I miei\\A" --foo\r\n"C:\\x\\claude.exe" --user-data-dir="C:\\Due parole\\C" --z\r\n"C:\\x\\claude.exe"\r\n'), ['C:\\Cartelle\\B', 'C:\\Due parole\\C', 'C:\\I miei\\A']);
 });
 test("l'estensione è uno zip valido e il ponte parla MCP", async () => {
   const r = await fetch(`${B}/api/ospiti/estensione`, { method: 'POST', headers: A, body: '{}' }), b = Buffer.from(await r.arrayBuffer()), f = path.join(dir, 'x.mcpb'), giu = path.join(dir, 'giu'); fs.writeFileSync(f, b); fs.mkdirSync(giu);
