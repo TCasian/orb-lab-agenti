@@ -180,6 +180,7 @@ export function dimenticaPosta(id: string) { const s = leggi(); for (const k of 
 export const fuoriProgetto = (ospite: string) => (chiestoIn.get(ospite) ?? progettoAttivo()) !== progettoAttivo();
 export const qualcunoRisponde = () => invitati().filter((o) => o.risponde).map((o) => o.nome);
 export const aspettaCapo = (ospite: string) => { chiestoIn.set(ospite, progettoAttivo()); aspetta.set(ospite, 'Coordinamento'); };
+export const aspettaVita = (ospite: string) => { chiestoIn.set(ospite, progettoAttivo()); aspetta.set(ospite, 'Vita'); };
 export const aspettaPasso = (ospite: string) => { chiestoIn.set(ospite, progettoAttivo()); aspetta.set(ospite, 'Missione'); };
 /** L'ultima chat consegnata a un ponte vecchio: se cambia bisogna dirglielo. */
 const ultimaChat = new Map<string, string>();

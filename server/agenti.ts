@@ -108,6 +108,14 @@ async function eseguiTurno(a: AgentDef, prompt: string, caps: CapabilitySet, sig
   return { say: say.slice(0, 2500) || 'nessun resoconto', wake, file: [...new Set([...r.web.filter((e) => e.tool === 'Write').map((e) => String(e.path)), ...daScript(r.web, cartella(a))])] };
 }
 
+/** Un risveglio suo, senza missione: un turno solo, con l'isola e i file. Conta nel freno di tutti. */
+export async function vivi(nome: string, prompt: string): Promise<string> {
+  const a = trova(nome); if (!a || lavori.has(a.id)) return '';
+  cicliRecenti = cicliRecenti.filter((t) => t > Date.now() - 3_600_000); if (cicliRecenti.length >= MAX_CICLI_ORA) return ''; cicliRecenti.push(Date.now());
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 5 * 60_000); t.unref?.(); // non deve restare appeso
+  const c = capsAgente(); try { return (await eseguiTurno(a, prompt, { ...c, python: false, web: false, navigatore: false }, stop.signal)).say; } finally { clearTimeout(t); }
+}
+
 export function creaAgente(o: { nome: string; ruolo: string; carattere: string; cervello: Cervello }, stanzaId: string): string {
   const nome = o.nome.trim().slice(0, 24);
   if (!nome || /^(orb|architetto|tutti)$/i.test(nome)) return 'NON CREATO: scegli un altro nome.';

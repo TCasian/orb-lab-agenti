@@ -7,11 +7,12 @@ import type { SwarmAgent } from '../../types';
 import { Bottone, campo, Interruttore, Pagina, Scelta, Sezione, Sottoschede } from '../pannello';
 import { ChiedeCasa, Consumo, GestioneClaude, useInviti, useSposta, type ClaudeInvitato, type Inviti } from './Claude';
 import { GuidaClaude } from './GuidaClaude';
+import { AutonomiaDi, TuttiAutonomi, useAutonomie, type Autonomie } from './VitaPropria';
 import { Sfera } from '../Sfera';
 
 /** Gli agenti: aiutanti con un carattere loro, a cui si affida un lavoro. */
 export function AgentiPannello() {
-  const { isola, progetti, setSpawnForm, setSwarmAgents, spawnForm, swarmAgents, swarmBrains } = useLab(), inviti = useInviti(), st = inviti.stato, claude = st?.acceso ? st.ospiti.filter((o) => o.qui) : [], altrove = st?.acceso ? st.ospiti.filter((o) => !o.qui) : [], sposta = useSposta(inviti), dove = (n: string) => progetti.elenco.progetti.filter((p) => p.claude?.includes(n)).map((p) => p.nome).join(', ');
+  const { isola, progetti, setSpawnForm, setSwarmAgents, spawnForm, swarmAgents, swarmBrains } = useLab(), inviti = useInviti(), autonomie = useAutonomie(), st = inviti.stato, claude = st?.acceso ? st.ospiti.filter((o) => o.qui) : [], altrove = st?.acceso ? st.ospiti.filter((o) => !o.qui) : [], sposta = useSposta(inviti), dove = (n: string) => progetti.elenco.progetti.filter((p) => p.claude?.includes(n)).map((p) => p.nome).join(', ');
   const [errore, setErrore] = useState(''), [scheda, setScheda] = useState<'tutti' | 'guida'>('tutti'), [tipo, setTipo] = useState<'orb' | 'claude'>('orb'), [nuovo, setNuovo] = useState(''), [nome, setNome] = useState('');
   const creaClaude = async () => {
     // Il primo invitato esiste già, col suo nome di partenza: se non è mai entrato si usa quello.
@@ -57,9 +58,10 @@ export function AgentiPannello() {
         </form>
       )}
       {claude.length > 0 && <ChiCoordina claude={claude} />}
-      {claude.length > 0 && <div className="mb-3 space-y-3">{claude.map((o) => <SchedaClaude key={o.nome} o={o} vista={(isola.invitati ?? []).find((x) => x.nome === o.nome)} inviti={inviti} apri={o.nome === nuovo} />)}</div>}
+      {(claude.length > 0 || swarmAgents.length > 0) && <TuttiAutonomi a={autonomie} />}
+      {claude.length > 0 && <div className="mb-3 space-y-3">{claude.map((o) => <SchedaClaude key={o.nome} o={o} vista={(isola.invitati ?? []).find((x) => x.nome === o.nome)} inviti={inviti} autonomie={autonomie} apri={o.nome === nuovo} />)}</div>}
       {swarmAgents.length === 0 && claude.length === 0 && !spawnForm.open && <div className="rounded-3xl border border-dashed border-slate-700 px-6 py-14 text-center"><p className="font-voce text-2xl text-slate-200">Nessun agente, per ora.</p><p className="mx-auto mt-2 max-w-[44ch] text-slate-400">Creane uno tu, oppure di' a Orb: «crea un agente che controlli il mio codice». Qui vedi solo quelli di questo progetto.</p></div>}
-      <div className="space-y-3">{swarmAgents.map((a) => <Scheda key={a.id} a={a} />)}</div>
+      <div className="space-y-3">{swarmAgents.map((a) => <Scheda key={a.id} a={a} autonomie={autonomie} />)}</div>
       {st && (st.acceso || st.ospiti.some((o) => o.visto)) && <div className="mt-6 border-t border-slate-800 pt-4"><Interruttore titolo="Inviti aperti" nota="Vale per tutti i Claude. Se lo spegni nessuno di loro entra, e quando riapri li ritrovi com'erano." attivo={st.acceso} onCambia={(acceso) => void inviti.regola({ acceso })} />{st.acceso && <Interruttore titolo="Nascondi le app dei ponti" nota="Spariscono dallo schermo e dalla barra di Windows, ma restano accese e continuano a rispondere. Spegnilo per rivederle, per esempio se un ponte va riacceso a mano." attivo={Boolean(st.nascondi)} onCambia={(nascondi) => void inviti.regola({ nascondi })} />}</div>}
       </>}
     </Pagina>
@@ -81,7 +83,7 @@ function ChiCoordina({ claude }: { claude: ClaudeInvitato[] }) {
 }
 const COME = { 'al lavoro': 'al lavoro', finita: 'missione finita', bloccata: 'bloccato', 'in pausa': 'in pausa' } as const;
 /** Un Claude invitato: riceve missioni come gli altri, ma ogni passo usa i messaggi del suo account. */
-function SchedaClaude({ o, vista, inviti, apri }: { o: ClaudeInvitato; vista?: Invitato; inviti: Inviti; apri: boolean }) {
+function SchedaClaude({ o, vista, inviti, autonomie, apri }: { o: ClaudeInvitato; vista?: Invitato; inviti: Inviti; autonomie: Autonomie; apri: boolean }) {
   const { avvisa, diskMeta, loadDisk, setViewer } = useLab(), [gestisci, setGestisci] = useState(apri), vecchio = vista?.indietro, [testo, setTesto] = useState(''), [passi, setPassi] = useState(8), [errore, setErrore] = useState(''), m = vista?.missione, lavora = m?.stato === 'al lavoro';
   useEffect(() => { if (apri) setGestisci(true); }, [apri]);
   // I file che scrive devono potersi aprire subito, senza ricaricare la pagina.
@@ -110,6 +112,7 @@ function SchedaClaude({ o, vista, inviti, apri }: { o: ClaudeInvitato; vista?: I
         <p className="text-[13px] text-slate-500">Ogni passo è una risposta di Claude: usa i messaggi del suo account.</p>
       </form>}
       {errore && <p role="alert" className="mt-2 text-sm text-red-300">{errore}</p>}
+      {o.qui && <AutonomiaDi nome={o.nome} a={autonomie} claude puoAdesso={o.ponte} />}
       <Consumo o={o} />
       {o.chiedeCasa && o.qui && <ChiedeCasa o={o} inviti={inviti} />}
       {gestisci && <GestioneClaude o={o} vecchio={vecchio} inviti={inviti} />}
@@ -117,7 +120,7 @@ function SchedaClaude({ o, vista, inviti, apri }: { o: ClaudeInvitato; vista?: I
   );
 }
 
-function Scheda({ a }: { a: SwarmAgent }) {
+function Scheda({ a, autonomie }: { a: SwarmAgent; autonomie: Autonomie }) {
   const { caps, diskMeta, setNews, setSwarmAgents, setViewer, swarmMessages } = useLab();
   const [testo, setTesto] = useState('');
   const [errore, setErrore] = useState('');
@@ -145,6 +148,7 @@ function Scheda({ a }: { a: SwarmAgent }) {
         <input aria-label={`Compito per ${a.name}`} value={testo} onChange={(e) => setTesto(e.target.value)} placeholder={a.working ? 'Prima fermalo, poi cambia compito' : 'Dagli un compito'} disabled={a.working} className={`${campo} flex-1`} />
         <Bottone type="submit" tono="primario" disabled={a.working || !testo.trim()}>Affida</Bottone>
       </form>
+      <AutonomiaDi nome={a.name} a={autonomie} />
       {errore && <p role="alert" className="mt-2 text-sm text-red-300">{errore}</p>}
     </article>
   );

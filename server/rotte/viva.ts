@@ -1,3 +1,4 @@
+import { autonomie, regolaAutonomia, spegniAutonomia } from '../autonomia.ts';
 import { ErroreHttp, get, post, type Contesto, type Rotta } from '../router.ts';
 import { vita, type Vita } from '../vita.ts';
 
@@ -15,5 +16,7 @@ export const rotteViva: Rotta[] = [
   post('/api/vita/ricevute', con((v, b) => v.ricevute(String(b.pagina), Number(b.fino) || 0)), SOLO),
   post('/api/vita/messaggio', con((v, b) => { const t = String(b.testo ?? '').trim(); if (!t) throw new ErroreHttp(400, 'messaggio vuoto'); return v.scriviOrb(t.startsWith('[TICK]') ? t.slice(6) : t, /* "con:tutti" vale quanto "c-123": scartandolo la risposta di Orb finiva in un'altra chat */ /^[\p{L}\p{N}:_ -]{1,80}$/u.test(String(b.chat ?? '')) ? String(b.chat) : 'prima'); }), SOLO),
   post('/api/vita/regola', con((v, b) => v.regola(b)), SOLO),
-  post('/api/vita/ferma', con((v) => v.ferma()), SOLO),
+  post('/api/vita/ferma', con((v) => { spegniAutonomia(); return v.ferma(); }), SOLO),
+  get('/api/autonomia', () => autonomie(), SOLO),
+  post('/api/autonomia', async ({ corpo }) => { const b = await corpo(); try { regolaAutonomia(b); } catch (e) { throw new ErroreHttp(400, e instanceof Error ? e.message : String(e)); } return autonomie(); }, SOLO),
 ];

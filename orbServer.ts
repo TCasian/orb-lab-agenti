@@ -21,6 +21,7 @@ import { rotteMondo } from './server/rotte/mondo.ts';
 import { cercaLinguaggi } from './server/programmi.ts';
 import { rotteOspiti } from './server/rotte/ospiti.ts';
 import { accendiFlussi } from './server/flussi.ts';
+import { accendiAutonomia } from './server/autonomia.ts';
 import { accendiObiettivo } from './server/obiettivo.ts';
 import { rotteObiettivo } from './server/rotte/obiettivo.ts';
 import { rotteWorkflow } from './server/rotte/workflow.ts';
@@ -46,7 +47,7 @@ export const api = creaRouter([
 export function orbBrain(): Plugin {
   const monta = (s: { middlewares: { use: (h: any) => unknown } }) => {
     separa(); nasce(eseguiTurno); accendiIdentita(); creaMondo(); void cercaLinguaggi();
-    accendiObiettivo(); accendiFlussi(); accendiRegistro({ mondo, lavoro: lavoroVista });
+    accendiObiettivo(); accendiFlussi(); accendiAutonomia(); accendiRegistro({ mondo, lavoro: lavoroVista });
     for (const h of [pagineStanza, api]) s.middlewares.use(h); };
   return { name: 'orb-brain', configureServer: monta, configurePreviewServer: monta };
 }

@@ -1,3 +1,4 @@
+import { eDaSolo, fineRisveglio, nonPiuDaSolo, risveglioDi, VIETATI_DA_SOLO } from '../autonomia.ts';
 import fs from 'fs';
 import path from 'path';
 import { cartellaLog } from '../config.ts';
@@ -11,7 +12,7 @@ import { chiedeCasa, dagliStanza, faiCasa, guidaSeServe, memoriaDi, niente, pont
 import { missioneDi, affidaClaude, dimenticaMissione, fermaMissione, mossa, passoPer, riprendiMissione, rispostaPasso } from '../missioni.ts';
 import { perOspite, riduci, segna } from '../ospitalita.ts';
 import { notaFile, prossimaDomanda, rispostaCapo } from '../capo.ts';
-import { aChiRisponde, aspettaCapo, aspettaPasso, fuoriProgetto, lavoraQui, perPonte, vecchioPonte, apriFinestra, capsOspite, lasciaMessaggio, cartellaOspite, estensione, finestreAperte, invitati, paginaPonte, perMcp, ponte, conta, scontaUltimo, segnaTetto, sceglieStrumenti, senzaRecinto, prendiMessaggi, regolaOspiti, riconosci, segnaVisto, staRispondendo, siAddormenta, haRisposto, statoOspiti, STRUMENTI_OSPITE } from '../ospiti.ts';
+import { aChiRisponde, aspettaCapo, aspettaPasso, aspettaVita, fuoriProgetto, lavoraQui, perPonte, vecchioPonte, apriFinestra, capsOspite, lasciaMessaggio, cartellaOspite, estensione, finestreAperte, invitati, paginaPonte, perMcp, ponte, conta, scontaUltimo, segnaTetto, sceglieStrumenti, senzaRecinto, prendiMessaggi, regolaOspiti, riconosci, segnaVisto, staRispondendo, siAddormenta, haRisposto, statoOspiti, STRUMENTI_OSPITE } from '../ospiti.ts';
 
 const SOLO = "Solo la pagina dell'Architetto può invitare qualcuno.";
 const strumentiDi = (nome: string) => makeOrbTools(capsOspite(capsCorrenti(), nome), [], undefined, { chi: nome, scriviSolo: cartellaOspite(nome) }) as Record<string, any>;
@@ -70,6 +71,8 @@ export const rotteOspiti: Rotta[] = [
       const q = guscio ? prossimaDomanda(nome) : null; if (q) { if (dati.tetto) segnaTetto(nome, Number(dati.tetto)); aspettaCapo(nome); staRispondendo(nome, true); conta(nome, 'obiettivo'); mondo()?.alLavoro(nome, 'Read'); return { ok: true, testo: busta(q.testo, q.strumenti ? capsOspite(capsCorrenti(), nome) : { files: false, python: false, web: false, navigatore: false }, false) }; }
       const l = prendiMessaggi(nome, Boolean(id)); if (l.length) segna(nome, l.some((x) => x.amico));
       const passo = id && !l.length ? passoPer(nome) : null; if (passo) segna(nome, false);
+      // Nessuno gli scrive e non ha compiti: se ha l'autonomia accesa ed è ora, si sveglia da solo.
+      if (id) nonPiuDaSolo(nome); const suo = id && !l.length && !passo ? risveglioDi(nome) : null; if (suo) { segna(nome, false); const io = !vecchioPonte(nome) || presentato.get(nome) !== id ? memoriaDi(nome) : ''; presentato.set(nome, id); aspettaVita(nome); conta(nome, 'altri'); staRispondendo(nome, true); if (dati.tetto) segnaTetto(nome, Number(dati.tetto)); const t = `${io ? `${io}\n\n` : ''}${suo}\n[Sull'isola ti chiami ${nome}.]`; return { ok: true, testo: guscio ? busta(t, { ...capsOspite(capsCorrenti(), nome), python: false, web: false, navigatore: false }, true) : `${t}\n\n(Rispondi con Mondo, azione "parla", a = Architetto.)` }; }
       // Il ponte nuovo non ricorda niente fra un messaggio e l'altro: chi è glielo ridice Orb ogni volta. Al vecchio basta quando si riaccende.
       const io = id && (l.length || passo) && (!vecchioPonte(nome) || presentato.get(nome) !== id) ? [memoriaDi(nome), senzaRecinto(nome) ? '[Accesso completo] Con "esegui" lavori su tutto il computer: in cartella e percorso vanno bene anche percorsi assoluti. Prima di cancellare o sovrascrivere cose non tue chiedi all\'Architetto.' : ''].filter(Boolean).join('\n') : ''; if (io) presentato.set(nome, id); if (passo) { aspettaPasso(nome); mondo()?.alLavoro(nome, 'Write'); }
       if (id && dati.tetto) segnaTetto(nome, Number(dati.tetto));
@@ -92,11 +95,13 @@ export const rotteOspiti: Rotta[] = [
     segnaVisto(nome); if (!lavoraQui(nome)) throw new ErroreHttp(400, 'Nel progetto aperto adesso non lavori: chiedi all\'Architetto di aggiungerti.');
     // La domanda veniva da un altro progetto, chiuso nel frattempo: qui non si scrive e non si costruisce per quello.
     if (fuoriProgetto(nome)) { if (dati?.finale === 'si' || vecchioPonte(nome)) staRispondendo(nome, false); return { ok: false, testo: "NON FATTO: l'Architetto ha aperto un altro progetto. Fermati qui, quel lavoro riprende quando lo riapre." }; }
+    if (eDaSolo(nome) && VIETATI_DA_SOLO.includes(strumento)) return { ok: false, testo: 'NON FATTO: nel tuo tempo libero hai l\'isola e i file. Codice, web e browser servono quando te lo chiede l\'Architetto.' };
     mondo()?.accogli(nome);
     const parla = strumento === 'Mondo' && v.data.azione === 'parla', detto = String(v.data.a ?? ''), finale = parla && (vecchioPonte(nome) || !conPonte(nome) || dati?.finale === 'si'), a = parla ? aChiRisponde(nome, detto, finale) : detto; if (parla) v.data.a = a;
     if (finale && /^architetto$/i.test(detto)) staRispondendo(nome, false);
     // Si è fermato lui: va a letto, e ciò che non ha finito lo aspetta. A un altro abitante non si manda un errore, costerebbe una risposta.
     const guasto = finale && conPonte(nome) && (dati?.errore === 'si' || (vecchioPonte(nome) && GUASTO.test(String(v.data.testo ?? '')))); if (guasto) { siAddormenta(nome, String(v.data.testo ?? '')); scontaUltimo(nome); } else if (finale) haRisposto(nome);
+    if (a === 'Vita') { fineRisveglio(nome, String(v.data.testo ?? ''), guasto); mondo()?.libero(nome); return { ok: true, testo: 'Fatto.' }; }
     if (a === 'Coordinamento') { rispostaCapo(nome, String(v.data.testo ?? ''), guasto); mondo()?.libero(nome); return { ok: true, testo: 'Ricevuto.' }; }
     if (guasto && a !== 'Missione') { if (a !== 'Architetto') return { ok: true, testo: 'Riposa: rispondi quando torni.' }; v.data.testo = String(v.data.testo).replace(/quando vuoi riaccendilo e riscrivimi\.?/, 'quando lo riaccendi rispondo da qui, non serve riscrivermi.'); }
     if (a === 'Missione') {
