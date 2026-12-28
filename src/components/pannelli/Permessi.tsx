@@ -12,7 +12,7 @@ export function Permessi() {
     <Corpo>
                   <Sezione titolo="Cosa può fare">
                     {permesso('files', 'Leggere e scrivere file', 'Solo dentro la sua stanza.')}
-                    {permesso('web', 'Cercare sul web', 'Ricerche e lettura di pagine pubbliche. Usa FreeLLM, che deve essere acceso.')}
+                    {permesso('web', 'Cercare sul web', 'Ricerche e lettura di pagine pubbliche.')}
                     {permesso('python', 'Eseguire codice', 'Python e Node vedono solo i file della stanza e possono usare internet. Per gli altri linguaggi vedi sotto.')}
                     <Interruttore titolo="Gestire da solo i suoi oggetti" nota={`Li mette, sposta e toglie senza chiederti. Massimo ${MAX_OGGETTI_ORB}. I tuoi non li tocca.`} attivo={caps.oggettiLiberi !== false} onCambia={(v) => setCaps((c) => ({ ...c, oggettiLiberi: v }))} />
                     <Interruttore titolo="Chiedi prima di eseguire Python e Node" nota={caps.approvaPython !== false ? 'Vedi il codice e decidi tu. Se non ci sei, lo script resta in lista e Orb intanto fa altro.' : 'Spento: script, codice scaricato e librerie partono da soli, anche quelli degli agenti. Restano chiusi nella cartella di Orb.'} attivo={caps.approvaPython !== false} onCambia={(v) => setCaps((c) => ({ ...c, approvaPython: v }))} disabilitato={!caps.python} />

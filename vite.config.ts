@@ -9,7 +9,7 @@ export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
   // Tutte le ORB_*: prima quelle documentate in .env.example venivano ignorate.
   for (const k of Object.keys(env)) {
-    if (/^(ORB_|ORB_)|^(ANTHROPIC|GEMINI|OPENROUTER)_API_KEY$/.test(k) && env[k] && !process.env[k]) process.env[k] = env[k];
+    if (/^(ORB_|ORB_)|^(ANTHROPIC|GEMINI|OPENROUTER|GROQ|NVIDIA|MISTRAL|TAVILY)_API_KEY$/.test(k) && env[k] && !process.env[k]) process.env[k] = env[k];
   }
   return {
     plugins: [

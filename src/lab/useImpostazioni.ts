@@ -11,7 +11,7 @@ export function useImpostazioni(diario: PezzoDiario) {
   useEffect(() => { fetch('/api/claude').then((r) => r.json()).then(setClaudeInfo).catch(() => {}); }, []);
   const [cloudModel, setCloudModel] = useState<string>('auto');
   const [openRouterModel, setOpenRouterModel] = useState('openrouter/free');
-  const [cloudInfo, setCloudInfo] = useState<{ available: boolean; models: string[] } | null>(null);
+  const [cloudInfo, setCloudInfo] = useState<{ available: boolean; models: string[]; /** Risponde un FreeLLMAPI a parte, non il centralino di Orb. */ fuori?: boolean } | null>(null);
   const [freellmNote, setFreellmNote] = useState('');
   const avviaFreeLlm = async () => {
     setFreellmNote('Avvio in corso…');
@@ -23,7 +23,7 @@ export function useImpostazioni(diario: PezzoDiario) {
       for (let i = 0; i < 30; i++) {
         await new Promise((resolve) => setTimeout(resolve, 3000));
         const stato = await (await fetch('/api/cloud')).json();
-        if (stato.available) { setCloudInfo({ available: true, models: stato.models || [] }); setFreellmNote(''); return; }
+        if (stato.available) { setCloudInfo({ available: true, models: stato.models || [], fuori: stato.fuori }); setFreellmNote(''); return; }
       }
       setFreellmNote('Non risponde ancora. Controlla logs/freellmapi.log');
     } catch { setFreellmNote('Avvio fallito. Controlla logs/freellmapi.log'); }
@@ -51,7 +51,7 @@ export function useImpostazioni(diario: PezzoDiario) {
   // Quali cervelli ci sono e quali prompt usano: si chiede una volta sola, all'apertura.
   useEffect(() => {
     fetch('/api/locale').then((r) => r.json()).then(setLocalInfo).catch(() => {});
-    fetch('/api/cloud').then((r) => r.json()).then((d: any) => setCloudInfo({ available: d.available, models: d.models || [] })).catch(() => {});
+    fetch('/api/cloud').then((r) => r.json()).then((d: any) => setCloudInfo({ available: d.available, models: d.models || [], fuori: d.fuori })).catch(() => {});
     fetch('/api/openrouter').then((r) => r.json()).then(setOpenRouterInfo).catch(() => {});
     fetch('/api/master-prompt').then((r) => r.json()).then((d) => setMasterPrompt(d.prompt || '')).catch(() => {});
     fetch('/api/prompt-secondario').then((r) => r.json()).then((d) => { setPromptSec(d.testo || ''); setPromptSecOn(!!d.attivo); }).catch(() => {});

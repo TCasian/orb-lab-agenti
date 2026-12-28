@@ -1,14 +1,12 @@
 import { lookup } from 'dns/promises';
 import { isIP, BlockList } from 'net';
-import { getApiKey } from '../cloudBrain.ts';
+import { servizio } from '../cloudBrain.ts';
 
 /**
  * Il web per tutti i cervelli: cercare e leggere, nient'altro.
- * La ricerca passa da FreeLLMAPI (/v1/search), che gira fra i motori di cui ha
- * le chiavi. La lettura è una GET senza cookie, mai verso questo PC o la rete
+ * La ricerca passa dal centralino di Orb, o dal FreeLLMAPI a parte (/v1/search). La lettura è una GET senza cookie, mai verso questo PC o la rete
  * di casa: altrimenti Orb potrebbe usare le API di Orb passando dal web.
  */
-const FREELLM = process.env.ORB_FREELLM_URL || 'http://127.0.0.1:3001';
 
 const privati = new BlockList();
 for (const [ip, bit] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]] as Array<[string, number]>) privati.addSubnet(ip, bit, 'ipv4');
@@ -70,12 +68,13 @@ export async function leggiPagina(indirizzo: string, signal?: AbortSignal, max =
 export async function cercaWeb(query: string, signal?: AbortSignal): Promise<Array<{ titolo: string; url: string; testo: string }>> {
   let r: Response;
   try {
-    r = await fetch(`${FREELLM}/v1/search`, {
-      method: 'POST', headers: { Authorization: `Bearer ${await getApiKey()}`, 'Content-Type': 'application/json' },
+    const { url, key } = await servizio();
+    r = await fetch(`${url}/v1/search`, {
+      method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: query.slice(0, 390), max_results: 5 }),
       signal: AbortSignal.any([AbortSignal.timeout(20_000), ...(signal ? [signal] : [])]),
     });
-  } catch { throw new Error('la ricerca passa da FreeLLM, che adesso è spento'); }
+  } catch { throw new Error('la ricerca passa dal servizio dei modelli gratuiti, che adesso non risponde'); }
   const d = await r.json().catch(() => ({})) as { results?: Array<{ title?: string; url?: string; content?: string }>; error?: { message?: string } };
   if (!r.ok) throw new Error(d.error?.message ?? `ricerca non riuscita (${r.status})`);
   return (d.results ?? []).map((x) => ({ titolo: String(x.title ?? ''), url: String(x.url ?? ''), testo: String(x.content ?? '').replace(/\s+/g, ' ').slice(0, 500) }));

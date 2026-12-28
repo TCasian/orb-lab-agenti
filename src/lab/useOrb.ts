@@ -439,7 +439,7 @@ export function useOrb({ stanza, corpo, voce, gesti, diario, impostazioni, archi
     try {
       const d = await manda('/api/swarm', { action: 'chat', agentId: agent.id, text, chat: qui, capabilities: caps });
       metti(qui, (prev) => [...prev, { role: 'assistant', content: d.message.content, shown: d.message.content, agentName: agent.name, agentColor: agent.color }]);
-    } catch (e) { metti(qui, (prev) => [...prev, { role: 'assistant', content: '', shown: /ECONNREFUSED|Cannot connect/i.test(messaggio(e)) ? 'Non posso rispondere: FreeLLM è spento. Avvialo e riprova.' : `Non sono riuscito a rispondere: ${messaggio(e)}`, agentName: agent.name, agentColor: agent.color }]); }
+    } catch (e) { metti(qui, (prev) => [...prev, { role: 'assistant', content: '', shown: /ECONNREFUSED|Cannot connect/i.test(messaggio(e)) ? 'Non posso rispondere: il servizio dei modelli non risponde. Guarda in Impostazioni, Cervello.' : `Non sono riuscito a rispondere: ${messaggio(e)}`, agentName: agent.name, agentColor: agent.color }]); }
     finally { setRispondono((r) => { const i = r.findIndex((x) => x.nome === agent.name && x.chat === qui); return r.filter((_, k) => k !== i); }); }
   };
   const aOspite = async (nome: string, testo: string, qui: string) => {

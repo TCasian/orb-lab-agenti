@@ -55,7 +55,18 @@ obiettivo ─▶ piano ─▶ compito ─▶ agente ─▶ strumenti ─▶ file
 
 ## Usarlo con modelli veri
 
-Copia `.env.example` in `.env`, metti almeno un modello (un servizio compatibile con le API di OpenAI, OpenRouter, Anthropic oppure Ollama) e lancia `npm run dev`. Provato su Windows 11.
+Lancia `npm run dev`, apri **Impostazioni, Cervello** e collega un servizio gratuito: NVIDIA, Groq, Google, OpenRouter o Mistral. Basta una chiave; con due o tre ti fermi molto meno. In alternativa, nel file `.env`: Anthropic a pagamento, oppure Ollama sul tuo computer. Provato su Windows 11.
+
+### Il centralino dei modelli gratuiti
+
+Ogni servizio gratuito ha limiti bassi e ogni tanto non risponde. [`server/centralino.ts`](server/centralino.ts) li mette dietro un indirizzo solo:
+
+- sceglie fra i modelli che adesso possono servire quella richiesta: vede le immagini, sa usare gli strumenti, la regge per lunghezza;
+- conta le richieste e si ferma prima del limite, anche quando ne partono molte insieme;
+- se uno rifiuta passa al prossimo, e quello sta fermo quanto dice il servizio, oppure 2 minuti, 10, un'ora, un giorno;
+- tiene le chiavi cifrate con Windows. Una per servizio: non serve ad aggirare i limiti con più account.
+
+L'idea viene da [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) (MIT), che copre molti più servizi. Il codice qui è riscritto e fa solo ciò che serve a Orb. Se FreeLLMAPI ce l'hai già, metti `ORB_FREELLM_KEY` nel `.env` e scegli dalla pagina quale dei due usare. Rispetta le condizioni di ogni servizio: gli accessi gratuiti sono pensati per provare.
 
 ## Le prove
 

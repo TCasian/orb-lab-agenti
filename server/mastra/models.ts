@@ -1,6 +1,7 @@
 import { tempoInApprovazione } from '../approvazioni.ts';
 import { TurnoAnnullato } from '../annulla.ts';
-import { getApiKey as getFreeLlmKey } from '../../cloudBrain.ts';
+import { servizio } from '../../cloudBrain.ts';
+import { dentro, nomiModelli } from '../centralino.ts';
 import { LOCAL_MODEL } from '../../localBrain.ts';
 
 /**
@@ -35,7 +36,6 @@ export type ResolvedModel = {
   jsonPromptInjection: boolean;
 };
 
-const FREELLM_URL = process.env.ORB_FREELLM_URL || 'http://127.0.0.1:3001';
 const OPENROUTER_URL = process.env.ORB_OPENROUTER_URL || 'https://openrouter.ai/api/v1';
 const OLLAMA_URL = process.env.ORB_OLLAMA_URL || 'http://127.0.0.1:11434';
 
@@ -45,10 +45,11 @@ const ANTHROPIC_MODELS: Record<string, string> = {
   opus: 'claude-opus-5-5',
 };
 
-/** FreeLLMAPI: endpoint OpenAI-compatible, chiave auto-scoperta dal suo SQLite. */
+/** I modelli gratuiti: il centralino di Orb (server/centralino.ts), o un FreeLLMAPI a parte. Stesso formato. */
 async function freeLlm(model: string): Promise<ResolvedModel> {
+  const { url, key } = await servizio();
   return {
-    model: { id: `custom/${model}`, url: `${FREELLM_URL}/v1`, apiKey: await getFreeLlmKey() },
+    model: { id: `custom/${model}`, url: `${url}/v1`, apiKey: key },
     routed: `cloud:${model}`,
     jsonPromptInjection: true,
   };
@@ -104,10 +105,12 @@ const SUPER = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 const ULTRA = 'nvidia/nemotron-3-ultra-550b-a55b';
 const LIGHTNING = 'nvidia/nemotron-3.5-lightning-30b-a3b';
 // NVIDIA sempre prima (Super è veloce e affidabile), poi qwen, Ultra (lento) e Lightning; gemini solo come ultima spiaggia.
-export const catenaCloud = (_risveglio: boolean) => [SUPER, 'qwen3.8-27b', ULTRA, LIGHTNING, ...GEMINI_FORTI, ...GEMINI_LITE, 'auto'];
+/** Con il centralino si chiede per nome solo ciò che un servizio collegato ha davvero. */
+const conosciuti = (l: string[]) => { if (!dentro()) return l; const c = new Set(nomiModelli()); return l.filter((m) => m === 'auto' || c.has(m)); };
+export const catenaCloud = (_risveglio: boolean) => conosciuti([SUPER, 'qwen3.8-27b', ULTRA, LIGHTNING, ...GEMINI_FORTI, ...GEMINI_LITE, 'auto']);
 
 /** Per due chiacchiere basta chi risponde subito: misurato, Qwen in un secondo contro i quattordici di Super. */
-export const catenaRapida = () => ['qwen3.8-27b', LIGHTNING, SUPER, ...GEMINI_LITE, 'auto'];
+export const catenaRapida = () => conosciuti(['qwen3.8-27b', LIGHTNING, SUPER, ...GEMINI_LITE, 'auto']);
 
 /** Modelli che hanno appena rifiutato: per un po' si passa oltre senza riprovarli. */
 const occupati = new Map<string, number>();
@@ -313,7 +316,7 @@ export function conRimedio(error: unknown, model: ModelConfig): Error {
   const eQuotaOLento = /rate.?limit|429|paused|quota|superati \d+ secondi|timeout/i.test(messaggio);
   if (eCloudSpecifico && eQuotaOLento) {
     const nome = id.slice('custom/'.length);
-    return new Error(`${messaggio}\n\nRimedio: il modello "${nome}" è in difficoltà, non tutto FreeLLM. Nel pannello Cervello → Cloud scegli "auto": instrada da solo su un modello libero.`);
+    return new Error(`${messaggio}\n\nRimedio: il modello "${nome}" è in difficoltà, non tutti i modelli gratuiti. Nel pannello Cervello scegli "auto": instrada da solo su un modello libero.`);
   }
   return error instanceof Error ? error : new Error(messaggio);
 }

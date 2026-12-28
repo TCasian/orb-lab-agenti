@@ -1,6 +1,13 @@
 /** FreeLLMAPI: chiave, stato ed elenco dei modelli. A parlarci pensa Mastra (server/mastra/models.ts). */
+import { centralino, dentro } from './server/centralino.ts';
+
 const FREELLM_URL = process.env.ORB_FREELLM_URL || 'http://127.0.0.1:3001';
 const FREELLM_KEY = process.env.ORB_FREELLM_KEY || '';
+
+/** C'è un FreeLLMAPI a parte già collegato: chi lo usava continua, finché non cambia lui. */
+export const haFuori = (): boolean => Boolean(process.env.ORB_FREELLM_KEY);
+/** Dove si chiedono i modelli gratuiti: il centralino di Orb, o il FreeLLMAPI a parte. */
+export const servizio = async (): Promise<{ url: string; key: string }> => (dentro() ? centralino() : { url: FREELLM_URL, key: await getApiKey() });
 
 export async function getApiKey(): Promise<string> {
   if (FREELLM_KEY) return FREELLM_KEY;
@@ -10,8 +17,8 @@ export async function getApiKey(): Promise<string> {
 /** Verifica che FreeLLMAPI sia raggiungibile */
 export async function cloudStatus(): Promise<{ available: boolean; models: number; url: string }> {
   try {
-    const key = await getApiKey();
-    const r = await fetch(`${FREELLM_URL}/v1/models`, {
+    const { url, key } = await servizio();
+    const r = await fetch(`${url}/v1/models`, {
       headers: { 'Authorization': `Bearer ${key}` },
     });
     if (!r.ok) return { available: false, models: 0, url: FREELLM_URL };
@@ -27,8 +34,8 @@ export async function cloudStatus(): Promise<{ available: boolean; models: numbe
  */
 export async function listCloudModels(): Promise<string[]> {
   try {
-    const key = await getApiKey();
-    const r = await fetch(`${FREELLM_URL}/v1/models`, {
+    const { url, key } = await servizio();
+    const r = await fetch(`${url}/v1/models`, {
       headers: { 'Authorization': `Bearer ${key}` },
     });
     if (!r.ok) return [];

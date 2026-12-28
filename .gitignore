@@ -26,6 +26,7 @@ libreria/
 NVIDIA Corporation/
 .orb-vita.json*
 .orb-accessi.json
+.orb-modelli*.json*
 .orb-mondo.json*
 .orb-ospiti.json
 .orb-missioni.json
