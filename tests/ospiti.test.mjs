@@ -93,7 +93,7 @@ test('due Claude e gli altri si parlano: la risposta va a chi ha scritto, e a un
   await ospite('Messaggi', { ponte: 'pz' }, kz); await ospite('Messaggi', {});
   assert.equal((await dice('Come va il mare?', 'Zeno')).ok, true); const p = await ospite('Messaggi', { ponte: 'pz' }, kz); assert.match(p.testo, /^Claude: Come va il mare\?/);
   // Il ponte risponde sempre all'Architetto: deve arrivare a Claude, non in chat.
-  const prima = m.stato(0).perTe.length; await dice('Mosso, ma bello.', 'Architetto', kz); assert.equal(m.stato(0).perTe.length, prima); assert.match((await ospite('Messaggi', {})).testo, /^Zeno: Mosso, ma bello\./);
+  const tue = () => m.stato(0).perTe.filter((x) => !x.chat?.startsWith('fra:')).length, prima = tue(); await dice('Mosso, ma bello.', 'Architetto', kz); assert.equal(tue(), prima); assert.deepEqual([m.stato(0).perTe.at(-1).chat, m.stato(0).perTe.at(-1).verso], ['fra:Claude|Zeno', 'Claude'], 'l\'Architetto lo legge nella loro chat'); assert.match((await ospite('Messaggi', {})).testo, /^Zeno: Mosso, ma bello\./);
   await dice('E a te lo dico in chat', 'Architetto', kz); assert.equal(m.stato(0).perTe.at(-1).testo, 'E a te lo dico in chat');
   // Se scrivono in due, il ponte li prende uno alla volta e l'Architetto passa avanti.
   await dice('Ci sei ancora?', 'Zeno'); await manda('/api/ospiti/scrivi', { a: 'Zeno', testo: 'Prima a me' }); assert.match((await ospite('Messaggi', { ponte: 'pz' }, kz)).testo, /Architetto: Prima a me\n\[Sull'isola ti chiami Zeno[^\n]*\]\n\n\(Rispondi/); await dice('Eccomi', 'Architetto', kz); assert.equal(m.stato(0).perTe.at(-1).testo, 'Eccomi'); assert.match((await ospite('Messaggi', { ponte: 'pz' }, kz)).testo, /Claude: Ci sei ancora/);

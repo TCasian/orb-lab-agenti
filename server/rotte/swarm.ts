@@ -1,3 +1,4 @@
+import { DAVANTI_A_TUTTI, IN_PRIVATO } from '../../src/mondo/regole.ts';
 import { vita } from '../vita.ts';
 import { ErroreHttp, get, post, type Rotta } from '../router.ts';
 import { adottaOrfani, architectSays, getMessages, listAgents, moveAgent, removeAgent, runAgent, runSwarmRound, spawnAgent, SUGGESTED_BRAINS, updateAgent } from '../../agentSwarm.ts';
@@ -24,11 +25,11 @@ const AZIONI: Record<string, (b: any) => unknown | Promise<unknown>> = {
   ferma_agente: ({ agentId }) => { fermaLavoro(String(agentId)); return { ok: true }; },
   run: ({ agentId, text }) => runAgent(agentId, text),
   /** Dalla chat: risponde a voce e, se gli si chiede di fare qualcosa, comincia a farlo davvero. */
-  chat: async ({ agentId, text, capabilities, chat }) => {
+  chat: async ({ agentId, text, capabilities, chat, privato }) => {
     const a = listAgents().find((x) => x.id === agentId), testo = String(text ?? '').trim();
     if (!a || !testo) throw new ErroreHttp(400, 'agente o messaggio mancante');
     const lavoro = chiedeAzione(testo) && capabilities?.agenti !== false ? await affida(a.name, testo, capabilities ?? {}, 'Architetto') : '', parte = /ha ricevuto la missione/.test(lavoro);
-    const { message } = await runAgent(agentId, `${testo}${vita()?.altriIn(String(chat ?? ''), a.name, testo) ?? ''}${parte ? '\n(Hai appena cominciato a farlo: di\' in una frase da dove parti.)' : lavoro ? `\n(Non puoi cominciare adesso: ${lavoro} Dillo a parole tue.)` : ''}`, 'Architetto', /^[\p{L}\p{N}:_ -]{1,80}$/u.test(String(chat ?? '')) ? String(chat) : undefined);
+    const { message } = await runAgent(agentId, `${testo}${vita()?.altriIn(String(chat ?? ''), a.name, testo) ?? ''}${privato === true ? `\n${IN_PRIVATO}` : privato === false ? `\n${DAVANTI_A_TUTTI}` : ''}${parte ? '\n(Hai appena cominciato a farlo: di\' in una frase da dove parti.)' : lavoro ? `\n(Non puoi cominciare adesso: ${lavoro} Dillo a parole tue.)` : ''}`, 'Architetto', /^[\p{L}\p{N}:_ -]{1,80}$/u.test(String(chat ?? '')) ? String(chat) : undefined, privato === true);
     mondo()?.dici(a.name, message.content);
     return { message, lavora: parte };
   },

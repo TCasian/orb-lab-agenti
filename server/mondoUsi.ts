@@ -114,7 +114,7 @@ export async function usa(m: Mondo, chi: string, detto: string, uso = '', testo 
     case 'python.ispeziona': { arriva('guarda gli script'); const l = file('progetti', /\.(py|js|mjs|cjs|ts|sh|ps1|go|rs)$/).slice(0, 8); return si(l.length ? `Script nei progetti, dal più recente:\n${l.map((x) => `- ${x.rel} (${new Date(x.quando).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })})`).join('\n')}` : 'Nessuno script nei progetti.'); }
     case 'netbridge.ascolta': arriva('ascolta il segnale'); return si(caps.web === false ? "L'antenna è spenta: l'Architetto ha tolto il permesso del web." : 'Segnale pulito. Le ricerche si fanno con WebSearch.');
     case 'lavagna.leggi': case 'razzo.guarda': case 'galleria.ammira': case 'maxischermo.guarda': { arriva('guarda il lavoro del gruppo'); const l = lavoroVista(); return si(l?.tutti ? `${l.traguardo}\n${l.compiti.map((x) => `- ${x.titolo}, ${x.chi}: ${x.stato}${x.file ? `, ${x.file}` : ''}`).join('\n')}` : 'Il gruppo non ha ancora un traguardo.'); }
-    case 'systasks.leggi': arriva('legge la bacheca'); return si(m.s.cronaca.length ? `Ultime novità:\n${m.s.cronaca.slice(-8).map((x) => `- ${x.chi}: ${x.testo}`).join('\n')}` : 'Ancora nessuna novità.');
+    case 'systasks.leggi': arriva('legge la bacheca'); return si(m.s.cronaca.length ? `Ultime novità:\n${m.s.cronaca.filter((x) => !x.fra || x.fra.includes(chi)).slice(-8).map((x) => `- ${x.chi}: ${x.testo}`).join('\n')}` : 'Ancora nessuna novità.');
     case 'bed.dormi': if (chi !== ARCHITETTO) { m.metti(a, s, c, { x: c.x, z: c.z }); a.dorme = true; a.prossima = Date.now() + 12 * 60_000; } a.fa = 'dorme'; m.cambia(); return si('Ti sdrai e chiudi gli occhi. Usa wake_in_sec lungo.');
     case 'tavolino.bevi': arriva('beve un tè'); return si('Tè caldo. Senza fretta.');
     case 'espresso.bevi': arriva('prende un caffè'); return si('Caffè caldo, vista mare.');
@@ -167,6 +167,11 @@ export function arrivaModello(m: Mondo, chi: string, testo: string): Esito | nul
 }
 
 const BASTA = (nome: string) => `Tu e ${nome} avete già parlato parecchio: riprendete fra un quarto d'ora. Non riprovare adesso.`;
+/** Ciò che due abitanti si dicono. Lo sanno loro due, e l'Architetto, che lo trova in una chat con i loro due nomi. */
+function fraLoro(m: Mondo, da: string, a: string, testo: string) {
+  m.racconta(da, `A ${a}: ${testo.slice(0, 200)}`, 'parole', [da, a]);
+  if (da !== ARCHITETTO && a !== ARCHITETTO) m.scriviGli(da, testo.trim(), { chat: `fra:${[da, a].sort().join('|')}`, verso: a });
+}
 /** Parlare a qualcuno sull'isola. Un agente libero risponde davvero, ma non a raffica: ogni risposta è una chiamata a un modello. */
 export async function parla(m: Mondo, chi: string, a: string, testo: string): Promise<Esito> {
   const detto = testo.trim().slice(0, 1200);
@@ -177,18 +182,18 @@ export async function parla(m: Mondo, chi: string, a: string, testo: string): Pr
   m.dici(chi, testo.trim());
   // Era fermo su un compito del gruppo: le parole di chi coordina lo rimettono al lavoro, non restano parole.
   const fermo = listAgents().find((x) => x.active && semplice(x.name) === semplice(a.trim()));
-  if (fermo && ((chi === 'Orb' && detto.length > 25) || (chi === ARCHITETTO && chiedeAzione(detto)))) { const { sblocca, dilloA } = await import('./obiettivo.ts'), ripartito = sblocca(fermo.name, detto, chi); if (!ripartito && chi === 'Orb' && dilloA(fermo.name, detto)) { m.racconta(chi, `A ${fermo.name}: ${detto.slice(0, 200)}`, 'parole'); return si(`${fermo.name} sta lavorando: lo legge al passo che comincia adesso e ti risponde. La sua risposta la leggi da sola, non serve aspettarla.`); } if (ripartito) { m.racconta(chi, `A ${fermo.name}: ${detto.slice(0, 200)}`, 'parole'); return si(`${fermo.name} era fermo: ha ricevuto le tue istruzioni e riparte adesso.`); } }
+  if (fermo && ((chi === 'Orb' && detto.length > 25) || (chi === ARCHITETTO && chiedeAzione(detto)))) { const { sblocca, dilloA } = await import('./obiettivo.ts'), ripartito = sblocca(fermo.name, detto, chi); if (!ripartito && chi === 'Orb' && dilloA(fermo.name, detto)) { fraLoro(m, chi, fermo.name, detto); return si(`${fermo.name} sta lavorando: lo legge al passo che comincia adesso e ti risponde. La sua risposta la leggi da sola, non serve aspettarla.`); } if (ripartito) { fraLoro(m, chi, fermo.name, detto); return si(`${fermo.name} era fermo: ha ricevuto le tue istruzioni e riparte adesso.`); } }
   // All'Architetto si può sempre scrivere: se non è sull'isola lo legge in chat.
   if (/^(l ?)?(architetto|capo|umano|utente|persona)$/.test(semplice(a).replace(/[^a-z]+/g, ' ').trim()) && chi !== ARCHITETTO) {
     const disegno = arrivaModello(m, chi, testo); if (disegno) return disegno;
-    m.scriviGli(chi, testo.trim()); m.racconta(chi, `All'Architetto: ${detto.slice(0, 160)}`, 'parole'); return si("L'Architetto lo legge nella chat di Orb."); }
+    m.scriviGli(chi, testo.trim()); m.racconta(chi, `All'Architetto: ${detto.slice(0, 160)}`, 'parole', m.inPrivato.has(chi) ? [chi] : undefined); return si("L'Architetto lo legge nella chat di Orb."); }
   // Un Claude invitato riceve anche se in questo momento non è sull'isola.
   const assente = !altro && invitati().find((o) => o.nome !== chi && semplice(o.nome) === semplice(a.trim()));
-  if (assente) { if (chi !== ARCHITETTO && !m.conversa(chi, assente.nome)) return si(BASTA(assente.nome)); lasciaMessaggio(assente.nome, chi, detto); m.racconta(chi, `A ${assente.nome}: ${detto.slice(0, 200)}`, 'parole'); return si(`${assente.nome} non è sull'isola: lo trova nella cassetta.`); }
+  if (assente) { if (chi !== ARCHITETTO && !m.conversa(chi, assente.nome)) return si(BASTA(assente.nome)); lasciaMessaggio(assente.nome, chi, detto); fraLoro(m, chi, assente.nome, detto); return si(`${assente.nome} non è sull'isola: lo trova nella cassetta.`); }
   if (!altro) { if (a.trim() && !/^tutti$/i.test(a.trim())) return no(`${a} non c'è. Sull'isola: ${Object.values(m.s.abitanti).map((b) => b.nome).join(', ')}.`); scriviBoard(chi, detto); m.racconta(chi, detto, 'parole'); return si('Lo hanno sentito tutti: resta sulla bacheca.'); }
   if (chi !== ARCHITETTO && altro.id !== 'Orb' && !m.conversa(chi, altro.id)) return si(BASTA(altro.nome));
   if (chi !== ARCHITETTO) m.vai(chi, altro.nome);
-  m.racconta(chi, `A ${altro.nome}: ${detto.slice(0, 200)}`, 'parole');
+  fraLoro(m, chi, altro.nome, detto);
   if (eOspite(m, altro.id)) { lasciaMessaggio(altro.id, chi, detto); return si(invitati().find((o) => o.nome === altro.id)?.ponte ? `${altro.nome} l'ha ricevuto: se ribatte ti arriva fra poco. Non aspettarlo.` : `${altro.nome} è un ospite: gli arriva appena usa di nuovo l'isola.`); }
   const agente = listAgents().find((x) => x.active && x.name === altro.id);
   if (!agente) { scriviBoard(chi, `@${altro.nome} ${detto}`); return si(`${altro.nome} lo troverà sulla bacheca.`); }
@@ -196,7 +201,7 @@ export async function parla(m: Mondo, chi: string, a: string, testo: string): Pr
   try {
     const luogo: Stanza = m.stanza(altro.stanza);
     const { reply } = await runAgent(agente.id, `${detto}\n(Siete sull'isola, in ${luogo.name}. Rispondi a voce, una o due frasi.)`, chi);
-    m.dici(altro.id, reply); m.racconta(altro.id, `A ${chi}: ${reply.slice(0, 220)}`, 'parole');
+    m.dici(altro.id, reply); fraLoro(m, altro.id, chi, reply);
     return si(`${altro.nome} risponde: ${reply.slice(0, 700)}`);
   } catch (e) { return no(`${altro.nome} non ha risposto (${e instanceof Error ? e.message.slice(0, 120) : e}).`); }
 }

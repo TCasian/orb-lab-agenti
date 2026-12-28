@@ -1,3 +1,4 @@
+import { visibiliA } from '../mondo/regole';
 import { coloreOspite } from '../mondo/catalogo';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BuildDraftPayload } from '../components/BuildStudioPanel';
@@ -28,6 +29,8 @@ const MAX_CHAT = 40;
 export const GRUPPO = 'gruppo';
 /** Ognuno ha la sua chat: `con:Pisellone`. */
 const CON = 'con:';
+/** Ciò che due abitanti si scrivono fra loro: `fra:Pisellino|Pisellone`. L'Architetto lo legge e basta. */
+export const FRA = 'fra:';
 /** Chi legge un messaggio: tutti, uno, o i nomi taggati separati da virgola. Senza niente è per Orb. */
 export const perLui = (m: ChatMessage, nome: string) => m.a === 'tutti' || (m.a ?? 'Orb').split(', ').includes(nome);
 /** I nomi con la @ davanti, com'è scritto davvero il nome. Prima i più lunghi: "@Claude 2" non è "@Claude". */
@@ -64,7 +67,7 @@ export function useOrb({ stanza, corpo, voce, gesti, diario, impostazioni, archi
   /** Aggiunge a una chat, anche se non è quella aperta. Se nel frattempo è stata cancellata va nella prima. */
   const metti = (id: string, fai: (m: ChatMessage[]) => ChatMessage[]) => setChats((prima) => {
     // La chat del gruppo e quelle con una persona sola nascono da sole, al primo messaggio.
-    const chi = id === GRUPPO ? GRUPPO : id.startsWith(CON) ? id.slice(CON.length) : '', prev = chi && !prima.some((c) => c.id === id) ? [...prima, { ...chatVuota(id, chi), titolo: chi === GRUPPO ? 'Gruppo' : chi === 'tutti' ? 'Tutti' : chi }] : prima;
+    const chi = id === GRUPPO ? GRUPPO : id.startsWith(CON) ? id.slice(CON.length) : id.startsWith(FRA) ? FRA : '', prev = chi && !prima.some((c) => c.id === id) ? [...prima, { ...chatVuota(id, chi), titolo: chi === GRUPPO ? 'Gruppo' : chi === 'tutti' ? 'Tutti' : chi === FRA ? id.slice(FRA.length).split('|').join(' e ') : chi }] : prima;
     const qui = prev.some((c) => c.id === id) ? id : prev[0].id;
     return prev.map((c) => { if (c.id !== qui) return c; const m = fai(c.messaggi); if (m === c.messaggi) return c; const mio = m.find((x) => x.role === 'user')?.shown; return { ...c, messaggi: m, t: new Date().toISOString(), titolo: c.titolo || (mio ? titoloDa(mio) : ''), nuovi: qui === apertaOra.current ? 0 : c.nuovi + m.slice(c.messaggi.length).filter((x) => x.role === 'assistant').length }; });
   });
@@ -72,7 +75,7 @@ export function useOrb({ stanza, corpo, voce, gesti, diario, impostazioni, archi
   const apriChat = (id: string) => { setChatAperta(id); cambiaChat(id, { nuovi: 0 }); try { localStorage.setItem(`orb-chat-aperta-${progetto}`, id); } catch { /* vale per questa volta */ } };
   const nuovaChat = () => {
     // Se ce n'è già una vuota si usa quella: niente file di chat senza nome.
-    const libera = chats.find((c) => !c.messaggi.length && c.id !== GRUPPO && !c.id.startsWith(CON)); if (libera) { apriChat(libera.id); return; }
+    const libera = chats.find((c) => !c.messaggi.length && c.id !== GRUPPO && !c.id.startsWith(CON) && !c.id.startsWith(FRA)); if (libera) { apriChat(libera.id); return; }
     if (chats.length >= MAX_CHAT) { mondo.avvisa(`Ci sono già ${MAX_CHAT} chat: eliminane una.`, 'male'); return; }
     const c = chatVuota(`c-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`); setChats((prev) => [...prev, c]); setChatAperta(c.id); try { localStorage.setItem(`orb-chat-aperta-${progetto}`, c.id); } catch { /* vale per questa volta */ }
   };
@@ -433,21 +436,21 @@ export function useOrb({ stanza, corpo, voce, gesti, diario, impostazioni, archi
   const invitati = mondo.isola.invitati ?? [];
   // Chi non c'è più non può essere il destinatario.
   const conChi = destinatario === GRUPPO || destinatario === 'Orb' || destinatario === 'tutti' || agentiVivi.some((a) => a.name === destinatario) || invitati.some((o) => o.nome === destinatario) ? destinatario : 'Orb';
-  const aAgente = async (agent: (typeof swarmAgents)[number], text: string, qui: string) => {
+  const aAgente = async (agent: (typeof swarmAgents)[number], text: string, qui: string, privato?: boolean) => {
     setUltimaCon((u) => ({ ...u, [agent.name]: qui }));
     setRispondono((r) => [...r, { nome: agent.name, colore: agent.color, chat: qui }]);
     try {
-      const d = await manda('/api/swarm', { action: 'chat', agentId: agent.id, text, chat: qui, capabilities: caps });
+      const d = await manda('/api/swarm', { action: 'chat', agentId: agent.id, text, chat: qui, privato, capabilities: caps });
       metti(qui, (prev) => [...prev, { role: 'assistant', content: d.message.content, shown: d.message.content, agentName: agent.name, agentColor: agent.color }]);
     } catch (e) { metti(qui, (prev) => [...prev, { role: 'assistant', content: '', shown: /ECONNREFUSED|Cannot connect/i.test(messaggio(e)) ? 'Non posso rispondere: il servizio dei modelli non risponde. Guarda in Impostazioni, Cervello.' : `Non sono riuscito a rispondere: ${messaggio(e)}`, agentName: agent.name, agentColor: agent.color }]); }
     finally { setRispondono((r) => { const i = r.findIndex((x) => x.nome === agent.name && x.chat === qui); return r.filter((_, k) => k !== i); }); }
   };
-  const aOspite = async (nome: string, testo: string, qui: string) => {
+  const aOspite = async (nome: string, testo: string, qui: string, privato?: boolean) => {
     try {
       // Il filo di questa chat viaggia con il messaggio: Claude ricorda solo questa, e la ricorda anche se il ponte è stato riaperto.
-      const c = chats.find((x) => x.id === qui), contesto = (c?.messaggi ?? []).filter((m) => (m.shown || m.content) && !m.amico).slice(-14).map((m, i, l) => { const t = m.shown ?? m.content, suo = m.agentName === nome; return `${m.role === 'user' ? (perLui(m, nome) ? 'Architetto' : `Architetto a ${m.a ?? 'Orb'}`) : suo ? 'Tu' : m.agentName ?? 'Orb'}: ${t.slice(0, m.role !== 'user' && !suo ? 500 : /^(Passo \d+ di \d+\.|Missione (finita|in pausa)|Sono bloccato \()/.test(t) ? 220 : i >= l.length - 4 ? 1500 : 500)}`; }).join('\n'); // gli ultimi quattro interi, il resto in breve: il filo non deve crescere all'infinito
+      const c = chats.find((x) => x.id === qui), contesto = visibiliA(c?.messaggi ?? [], nome).filter((m) => (m.shown || m.content) && !m.amico).slice(-14).map((m, i, l) => { const t = m.shown ?? m.content, suo = m.agentName === nome; return `${m.role === 'user' ? (perLui(m, nome) ? 'Architetto' : `Architetto a ${m.a ?? 'Orb'}`) : suo ? 'Tu' : m.agentName ?? 'Orb'}: ${t.slice(0, m.role !== 'user' && !suo ? 500 : /^(Passo \d+ di \d+\.|Missione (finita|in pausa)|Sono bloccato \()/.test(t) ? 220 : i >= l.length - 4 ? 1500 : 500)}`; }).join('\n'); // gli ultimi quattro interi, il resto in breve: il filo non deve crescere all'infinito
       setUltimaCon((u) => ({ ...u, [nome]: qui }));
-      await manda('/api/ospiti/scrivi', { a: nome, testo, chat: qui, contesto });
+      await manda('/api/ospiti/scrivi', { a: nome, testo, chat: qui, contesto, privato });
       // Col ponte acceso risponde da solo: in chat si vede che ci pensa.
       if (!invitati.find((o) => o.nome === nome)?.ponte) mondo.avvisa(`È nella cassetta di ${nome}. Quando vuoi che legga, premi «Chiama ${nome}».`);
     } catch (e) { setOrbError(messaggio(e), qui); }
@@ -472,7 +475,7 @@ export function useOrb({ stanza, corpo, voce, gesti, diario, impostazioni, archi
     // Più persone insieme sono un gruppo: se c'è da fare qualcosa Orb divide, e nessuno rifà il lavoro di un altro.
     const soli = a !== 'tutti' && tag.length > 1 ? tag.filter((n) => n !== 'Orb') : [], insieme = a === 'tutti' || soli.length > 1;
     if (insieme && [...agentiVivi, ...invitati.filter((o) => o.ponte)].length) {
-      const detto: ChatMessage = { role: 'user', content: testo, shown: testo, a: a === 'tutti' ? 'tutti' : tag.join(', ') }, storia = (chats.find((c) => c.id === qui)?.messaggi ?? []).filter((m) => m.shown && m.tipo !== 'passo' && !m.amico).slice(-14).map((m) => `${m.role === 'user' ? 'Persona' : m.agentName ?? 'Orb'}: ${(m.shown ?? '').slice(0, 700)}`).join('\n');
+      const detto: ChatMessage = { role: 'user', content: testo, shown: testo, a: a === 'tutti' ? 'tutti' : tag.join(', ') }, storia = visibiliA(chats.find((c) => c.id === qui)?.messaggi ?? [], '').filter((m) => m.shown && m.tipo !== 'passo' && !m.amico).slice(-14).map((m) => `${m.role === 'user' ? 'Persona' : m.agentName ?? 'Orb'}: ${(m.shown ?? '').slice(0, 700)}`).join('\n');
       setOrbError(null); logEvent({ kind: 'architetto', text: testo }); metti(qui, (prev) => [...prev, detto]); const capo = mondo.isola.capo ?? 'Orb'; setRispondono((r) => [...r, { nome: capo, colore: capo === 'Orb' ? activeCharacter.colorTheme.primary : coloreOspite(capo), chat: qui }]);
       let fatto = false; try { fatto = (await manda<{ insieme: boolean }>('/api/obiettivo/insieme', { testo, chat: qui, storia, soli })).insieme; } catch (e) { setOrbError(messaggio(e), qui); setChatInput(testo, qui); fatto = true; }
       finally { setRispondono((r) => { const i = r.findIndex((x) => x.nome === capo && x.chat === qui); return r.filter((_, k) => k !== i); }); }
@@ -480,22 +483,22 @@ export function useOrb({ stanza, corpo, voce, gesti, diario, impostazioni, archi
       // Solo parole: ognuno risponde la sua.
       const c = (n: string) => a === 'tutti' || tag.includes(n);
       // Dove coordina un Claude, Orb parla solo se la si chiama.
-      if (tag.includes('Orb') || (c('Orb') && capo === 'Orb')) void vita.scrivi(testo, qui).catch((e) => setOrbError(messaggio(e), qui)); for (const y of agentiVivi) if (c(y.name)) void aAgente(y, testo, qui); for (const y of invitati) if (c(y.nome) && (y.ponte || mondo.isola.ospiti.includes(y.nome))) void aOspite(y.nome, testo, qui); return;
+      if (tag.includes('Orb') || (c('Orb') && capo === 'Orb')) void vita.scrivi(testo, qui).catch((e) => setOrbError(messaggio(e), qui)); for (const y of agentiVivi) if (c(y.name)) void aAgente(y, testo, qui, false); for (const y of invitati) if (c(y.nome) && (y.ponte || mondo.isola.ospiti.includes(y.nome))) void aOspite(y.nome, testo, qui, false); return;
     }
     if (a === 'tutti') { /* sotto */ } else if (tag.length === 1) a = tag[0];
     else if (tag.length) {
       setOrbError(null); const x = agentiVivi.filter((y) => tag.includes(y.name)), o = invitati.filter((y) => tag.includes(y.nome));
       if (tag.includes('Orb')) void askOrb(testo, tag.join(', ')); else { logEvent({ kind: 'architetto', text: testo }); metti(qui, (prev) => [...prev, { role: 'user', content: testo, shown: testo, a: tag.join(', ') }]); }
-      for (const y of x) void aAgente(y, testo, qui); for (const y of o) void aOspite(y.nome, testo, qui); return;
+      for (const y of x) void aAgente(y, testo, qui, false); for (const y of o) void aOspite(y.nome, testo, qui, false); return;
     }
     if (a === 'Orb' && tag.length) return askOrb(testo, 'Orb');
     if (a === 'Orb') return askOrb(testo);
     setOrbError(null);
-    if (a === 'tutti') { for (const o of invitati) if (o.ponte || mondo.isola.ospiti.includes(o.nome)) void aOspite(o.nome, testo, qui); void askOrb(testo, 'tutti'); for (const x of agentiVivi) void aAgente(x, testo, qui); return; }
+    if (a === 'tutti') { for (const o of invitati) if (o.ponte || mondo.isola.ospiti.includes(o.nome)) void aOspite(o.nome, testo, qui, false); void askOrb(testo, 'tutti'); for (const x of agentiVivi) void aAgente(x, testo, qui, false); return; }
     logEvent({ kind: 'architetto', text: `A ${a}: ${testo}` });
     metti(qui, (prev) => [...prev, { role: 'user', content: testo, shown: testo, a }]);
     const x = agentiVivi.find((y) => y.name === a);
-    if (x) await aAgente(x, testo, qui); else await aOspite(a, testo, qui);
+    if (x) await aAgente(x, testo, qui, true); else await aOspite(a, testo, qui, true);
   };
   // Ciò che agenti e ospiti scrivono all'Architetto entra in chat. Lo ritira solo la pagina che guida, una volta.
   const ritirato = useRef(0);
@@ -505,7 +508,7 @@ export function useOrb({ stanza, corpo, voce, gesti, diario, impostazioni, archi
     if (!nuovi.length) return;
     ritirato.current = nuovi[nuovi.length - 1].id;
     // Chi scrive di sua iniziativa, o in una chat che non c'è più, arriva nella chat con lui: mai in mezzo a un altro discorso.
-    const viva = (id?: string) => (id && (id === GRUPPO || id.startsWith(CON) || chats.some((c) => c.id === id)) ? id : undefined);
+    const viva = (id?: string) => (id && (id === GRUPPO || id.startsWith(CON) || id.startsWith(FRA) || chats.some((c) => c.id === id)) ? id : undefined);
     for (const p of nuovi) metti(viva(p.chat) ?? (p.da === 'Orb' ? apertaOra.current : CON + p.da), (prev) => [...prev, { role: 'assistant' as const, content: p.testo, shown: p.testo, agentName: p.da, agentColor: p.colore, ...(p.tipo ? { tipo: p.tipo } : {}), ...(p.verso ? { verso: p.verso } : {}), ...(p.file ? { file: p.file } : {}), ...(p.amico ? { amico: true, ...(p.passato ? { passato: true } : {}) } : {}) }]); if (nuovi.some((p) => p.file)) void loadDisk().catch(() => {});
     const chiede = nuovi.filter((p) => p.chiede).at(-1); if (chiede && apertaOra.current !== (chiede.chat ?? GRUPPO)) mondo.avvisa(`${chiede.da}, ${chiede.chat && chiede.chat !== GRUPPO ? 'nella chat di tutti' : 'nella chat Gruppo'}: ${chiede.chiede!.replace(/[*#`]/g, '').replace(/\s+/g, ' ').slice(0, 160)}`);
     manda('/api/mondo/consegnati', { fino: ritirato.current }).catch(() => {});

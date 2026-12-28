@@ -2,7 +2,7 @@ import { inBreve } from '../mondo/breve';
 import { coloreOspite } from '../mondo/catalogo';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlarmClock, ArrowUp, Check, ChevronRight, Copy, FileCode2, FileText, Mic, Moon, Square, Volume2 } from 'lucide-react';
-import { GRUPPO, taggati } from '../lab/useOrb';
+import { FRA, GRUPPO, taggati } from '../lab/useOrb';
 import { useLab } from '../lab/contesto';
 import { IDEE_CHAT } from '../lab/costanti';
 import { tipoMedia } from '../lab/media';
@@ -65,7 +65,7 @@ export function Conversazione({ conStanza }: { conStanza: boolean }) {
       <div className="mx-auto w-full max-w-[760px] shrink-0 px-3 pb-3 sm:px-6 sm:pb-5">
         <LavoroInCorso chat={chatAperta} />
         <LavoroDiGruppo chat={chatAperta} />
-        <Scrivi valore={chatInput} onCambia={setChatInput} onManda={manda} />
+        {chatAperta.startsWith(FRA) ? <p className="px-2 py-3 text-center text-sm text-slate-400">Qui si scrivono fra loro. Leggi solo tu: per rispondere, scrivi a uno dei due.</p> : <Scrivi valore={chatInput} onCambia={setChatInput} onManda={manda} />}
       </div>
     </div>
   );
@@ -121,7 +121,7 @@ function Ascolta({ m }: { m: ChatMessage }) {
 
 function Tuo({ testo, a, nuovo }: { testo: string; a?: string; nuovo: boolean }) {
   const diretta = (useLab() as { inPagina?: boolean }).inPagina;
-  return <div className={`flex flex-col items-end ${nuovo ? 'entra' : ''}`}>{(a || diretta) && <span className="mb-1 mr-1 text-[13px] text-slate-500">{diretta ? `Chi condivide${a ? `, a ${a}` : ''}` : `A ${a}`}</span>}<p className="max-w-[85%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-slate-800 px-4 py-2.5 text-base leading-relaxed text-slate-100 [overflow-wrap:anywhere]"><ConTag testo={testo} /></p></div>;
+  return <div className={`flex flex-col items-end ${nuovo ? 'entra' : ''}`}>{(a || diretta) && <span className="mb-1 mr-1 text-[13px] text-slate-500">{diretta ? `Chi condivide${a ? `, a ${a}` : ''}` : `A ${a}${a === 'tutti' || a?.includes(', ') ? '' : ', in privato'}`}</span>}<p className="max-w-[85%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-slate-800 px-4 py-2.5 text-base leading-relaxed text-slate-100 [overflow-wrap:anywhere]"><ConTag testo={testo} /></p></div>;
 }
 /** Un amico in diretta. Agli agenti non arriva da solo: possono lanciare programmi, quindi decide chi li ospita. */
 function DaAmico({ m }: { m: ChatMessage }) {

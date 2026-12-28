@@ -1,3 +1,4 @@
+import { IN_PRIVATO, visibiliA } from '../src/mondo/regole.ts';
 import { segna } from './ospitalita.ts';
 import fs from 'fs';
 import { percorso, progettoAttivo } from './config.ts';
@@ -32,6 +33,8 @@ type Turno = (r: RichiestaTurno, s: AbortSignal, t: ToolEvent[]) => Promise<any>
 const parole = (t: string) => new Set(t.toLowerCase().replace(/\d+([.,]\d+)?/g, '#').split(/[^a-zà-ù#]+/).filter((w) => w.length > 2));
 
 /** Sta dicendo (quasi) la stessa cosa di poco fa? I numeri contano come uguali. */
+/** Taggata lei sola: è una domanda privata. */
+const taggata = (t: string) => /(^|[^\p{L}\p{N}])@Orb(?![\p{L}\p{N}])/iu.test(t) && (t.match(/(^|\s)@[\p{L}]/gu) ?? []).length === 1;
 /** Un risveglio che racconta di non aver niente da fare non è una notizia. */
 const NIENTE = /\b(già (completat|fatt|eseguit)\w* (nel|in un|al) (turno|passo|risveglio)|niente di nuovo|nessuna novità|sarebbe un ciclo|non c'è nulla di nuovo)\b/i;
 export function siRipete(detto: string, prima: string[], quanto = 0.8): boolean {
@@ -142,8 +145,8 @@ export class Vita {
   /** In una chat con più persone: che cosa hanno detto gli altri dall'ultima volta che ha parlato lui, e se si sta parlando a tutti. */
   altriIn(chat: string, chi: string, testo = ''): string {
     const c = (this.s.istantanea?.chats ?? []).find((x: any) => x?.id === chat); if (!c || chat === 'gruppo') return '';
-    const l: any[] = (c.messaggi ?? []).filter((m: any) => !m.amico), /* un amico in diretta non parla agli agenti */ di = (m: any) => m.agentName ?? 'Orb', ultimo = l.map((m) => m.role === 'assistant' && di(m) === chi).lastIndexOf(true), altri = l.slice(ultimo + 1).filter((m) => m.role === 'assistant' && di(m) !== chi && m.shown).slice(-4);
-    return `${/(^|\s)@tutti\b/i.test(testo) || (c.conChi === 'tutti' && !/(^|\s)@/.test(testo)) ? "\n[L'Architetto lo scrive a tutti, in una chat comune: fai e di' la tua parte, senza rispondere per gli altri.]" : ''}${altri.length ? `\n[In questa chat gli altri hanno detto]\n${altri.map((m) => `${di(m)}: ${String(m.shown).slice(0, 700)}`).join('\n')}` : ''}`;
+    const l: any[] = visibiliA((c.messaggi ?? []) as any[], chi).filter((m: any) => !m.amico), /* un amico in diretta non parla agli agenti */ di = (m: any) => m.agentName ?? 'Orb', ultimo = l.map((m) => m.role === 'assistant' && di(m) === chi).lastIndexOf(true), altri = l.slice(ultimo + 1).filter((m) => m.role === 'assistant' && di(m) !== chi && m.shown).slice(-4);
+    return `${/(^|\s)@tutti\b/i.test(testo) || (c.conChi === 'tutti' && !/(^|\s)@/.test(testo)) ? "\n[L'Architetto lo scrive a tutti, in una chat comune: fai e di' la tua parte, senza rispondere per gli altri.]" : chi === 'Orb' && taggata(testo) ? `\n${IN_PRIVATO}` : ''}${altri.length ? `\n[In questa chat gli altri hanno detto]\n${altri.map((m) => `${di(m)}: ${String(m.shown).slice(0, 700)}`).join('\n')}` : ''}`;
   }
 
   // ── Dalla pagina ──

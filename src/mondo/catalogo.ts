@@ -128,7 +128,7 @@ export type Abitante = {
   id: string; nome: string; colore: string; stanza: string; x: number; z: number; /** Dove guarda, in unità di stanza. */ verso?: { x: number; z: number };
   fa: string; oggetto?: string; lavora?: boolean; /** Ha appena salvato qualcosa: lo stampa, poi lo porta in libreria. */ porta?: { f: string; c: string; fase: 'stampa' | 'porta'; m: string }; dorme?: boolean; /** Dorme perché è spento, non perché è notte. */ riposa?: boolean; dice?: { testo: string; fino: number }; prossima: number;
 };
-export type Fatto = { t: string; chi: string; testo: string; tipo?: 'evento' | 'costruito' | 'parole' };
+export type Fatto = { t: string; chi: string; testo: string; tipo?: 'evento' | 'costruito' | 'parole'; /** Parole fra poche persone: gli altri abitanti non le leggono. */ fra?: string[] };
 /** Un messaggio per l'Architetto, che la pagina mette in chat. */
 export type PerTe = { /** Ciò che ha consegnato, da aprire con un clic. */ file?: string[]; /** Scritto da un amico in diretta. */ amico?: boolean; /** È andato da solo agli agenti. */ passato?: boolean; /** La chat a cui risponde, se si sa. */ chat?: string; /** Che cosa aspetta dall'Architetto: merita un avviso. */ chiede?: string; /** Nella chat Gruppo: che cos'è e a chi è detto. */ tipo?: 'passo' | 'fatto' | 'rimandato' | 'piano' | 'chiede'; verso?: string; id: number; t: string; da: string; colore: string; testo: string };
 const COLORI_OSPITI = ['#14a396', '#e0733d', '#5b7fe0', '#c2559a', '#8f9b2e', '#8a5fd0', '#d1a12a', '#4a9d5b'];

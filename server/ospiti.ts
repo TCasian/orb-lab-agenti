@@ -1,3 +1,4 @@
+import { DAVANTI_A_TUTTI, IN_PRIVATO } from '../src/mondo/regole.ts';
 import { abilitaPer } from './abilita.ts';
 import { finestrePonti } from './finestre.ts';
 import fs from 'fs';
@@ -21,7 +22,7 @@ import type { CapabilitySet } from './permissions.ts';
  * browser valgono anche per lui. Codice, web e browser si spengono per ognuno. Accessi, agenti e soldi no: quelli restano a Orb.
  */
 const FILE = () => path.resolve(process.env.ORB_OSPITI_FILE || '.orb-ospiti.json');
-type Messaggio = { t: string; da: string; testo: string; riprovato?: boolean; /** L'ha scritto un ospite della diretta. */ amico?: boolean; /** La chat di Orb da cui è partito. */ chat?: string; /** Ciò che ci si era già detti lì: la memoria la tiene Orb, non il ponte. */ contesto?: string };
+type Messaggio = { t: string; da: string; testo: string; /** L'Architetto l'ha scritto solo a lui (vero) o davanti a tutti (falso). */ privato?: boolean; riprovato?: boolean; /** L'ha scritto un ospite della diretta. */ amico?: boolean; /** La chat di Orb da cui è partito. */ chat?: string; /** Ciò che ci si era già detti lì: la memoria la tiene Orb, non il ponte. */ contesto?: string };
 /** Un Claude invitato: ognuno ha il suo nome, la sua chiave, la sua cassetta e la sua finestra. */
 type Invitato = { nome: string; chiave: string; /** Dove tiene i dati la sua finestra di Claude Desktop. */ finestra: string; visto?: number; /** Perché il suo ponte si è fermato da solo. */ stanco?: string; uso?: Uso; /** Il tetto al giorno scelto nella sua app, e quante ne ha contate lei. */ tetto?: number; /** Cosa gli è stato tolto: se manca, può. */ puo?: Partial<Record<Capacita, boolean>> };
 /** Le risposte spese giorno per giorno, e per che cosa. Vale per l'account, in tutti i progetti. */
@@ -158,10 +159,10 @@ export function segnaVisto(nome: string) { const s = leggi(), o = s.ospiti.find(
 export const eOspite = (m: Mondo, id: string) => Object.hasOwn(m.s.ospiti, id);
 /** Le ultime battute fra due abitanti: chi ha un ponte senza memoria deve saperle, o risponderebbe a metà discorso. */
 const scambi = new Map<string, string[]>();
-export function lasciaMessaggio(a: string, da: string, testo: string, max = 2000, extra: { chat?: string; contesto?: string; amico?: boolean } = {}) {
+export function lasciaMessaggio(a: string, da: string, testo: string, max = 2000, extra: { chat?: string; contesto?: string; amico?: boolean; privato?: boolean } = {}) {
   const s = leggi();
   if (da !== 'Architetto') { const k = [a, da].sort().join('|'), l = scambi.get(k) ?? []; extra = { ...extra, contesto: l.join('\n') }; scambi.set(k, [...l, `${da}: ${testo.slice(0, 500)}`].slice(-8)); }
-  const ca = cassetta(a); s.messaggi[ca] = [...(s.messaggi[ca] ?? []), { t: new Date().toISOString(), da, testo: testo.slice(0, max), ...(extra.amico ? { amico: true } : {}), ...(extra.chat ? { chat: extra.chat } : {}), ...(extra.contesto ? { contesto: extra.contesto.slice(-9000) } : {}) }].slice(-20); salva(s); }
+  const ca = cassetta(a); s.messaggi[ca] = [...(s.messaggi[ca] ?? []), { t: new Date().toISOString(), da, testo: testo.slice(0, max), ...(extra.amico ? { amico: true } : {}), ...(extra.privato !== undefined ? { privato: extra.privato } : {}), ...(extra.chat ? { chat: extra.chat } : {}), ...(extra.contesto ? { contesto: extra.contesto.slice(-9000) } : {}) }].slice(-20); salva(s); }
 /** `unoSolo`: i messaggi di una persona per volta, l'Architetto per primo. Al ponte serve, perché dà una risposta sola. */
 export function prendiMessaggi(a: string, unoSolo = false): Messaggio[] {
   const s = leggi(), ca = cassetta(a), tutti = s.messaggi[ca] ?? []; if (!tutti.length) return [];
@@ -184,7 +185,7 @@ export const aspettaPasso = (ospite: string) => { chiestoIn.set(ospite, progetto
 const ultimaChat = new Map<string, string>();
 /** I messaggi come li legge un ponte: prima il filo di quella chat, poi ciò che è nuovo. */
 export function perPonte(nome: string, l: Messaggio[], vecchio: boolean): string {
-  const scritto = l.map((p) => `${p.da}: ${p.testo}`).join('\n'), sa = abilitaPer(scritto), nuovo = sa ? `${scritto}\n\n[${sa}]` : scritto, filo = l[0]?.contesto ?? '', chat = l[0]?.chat ?? `con ${l[0]?.da}`, cambiata = ultimaChat.has(nome) && ultimaChat.get(nome) !== chat; ultimaChat.set(nome, chat);
+  const scritto = l.map((p) => `${p.da}: ${p.testo}`).join('\n'), sa = abilitaPer(scritto), dove = l.some((p) => p.privato) ? `\n\n${IN_PRIVATO}` : l.some((p) => p.privato === false) ? `\n\n${DAVANTI_A_TUTTI}` : '', nuovo = `${sa ? `${scritto}\n\n[${sa}]` : scritto}${dove}`, filo = l[0]?.contesto ?? '', chat = l[0]?.chat ?? `con ${l[0]?.da}`, cambiata = ultimaChat.has(nome) && ultimaChat.get(nome) !== chat; ultimaChat.set(nome, chat);
   if (vecchio) return cambiata ? `[Questa è un'altra conversazione: non c'entra con i messaggi di prima.${filo ? ` Fin qui vi siete detti:\n${filo}` : ''}]\n${nuovo}` : nuovo;
   return filo ? `[Fin qui vi siete detti]\n${filo}\n\n[Adesso]\n${nuovo}` : nuovo;
 }

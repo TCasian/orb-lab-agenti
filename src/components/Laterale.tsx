@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Clapperboard, Puzzle, BookOpen, Bot, ChevronsUpDown, Folder, FolderOpen, TreePalm, Inbox, KeyRound, ListTodo, MessageCircle, PanelLeft, Pencil, Search, Settings2, Sparkles, SquarePen, Target, Trash2, X, Repeat } from 'lucide-react';
-import { GRUPPO } from '../lab/useOrb';
+import { FRA, GRUPPO } from '../lab/useOrb';
 import { useLab } from '../lab/contesto';
 import { coloreOspite } from '../mondo/catalogo';
 import { messaggio } from '../lab/rete';
@@ -78,7 +78,7 @@ function ListaChat({ stretto, onScelta }: { stretto: boolean; onScelta: () => vo
   const { agentiVivi, activeCharacter, apriChat, chatAperta, chats, eliminaChat, nuovaChat, rinominaChat, vai, vista, vita } = useLab();
   const [cambia, setCambia] = useState<{ id: string; titolo: string } | null>(null), [via, setVia] = useState<string | null>(null);
   const occupata = vita.stato.occupata ? vita.stato.occupata.chat ?? 'prima' : null;
-  const colore = (chi: string) => (chi === 'Orb' ? activeCharacter.colorTheme.primary : chi === 'tutti' ? '#94a3b8' : chi === GRUPPO ? '#d1a12a' : agentiVivi.find((a) => a.name === chi)?.color ?? coloreOspite(chi));
+  const colore = (chi: string) => (chi === 'Orb' ? activeCharacter.colorTheme.primary : chi === 'tutti' ? '#94a3b8' : chi === GRUPPO ? '#d1a12a' : chi === FRA ? '#64748b' : agentiVivi.find((a) => a.name === chi)?.color ?? coloreOspite(chi));
   const salva = () => { if (cambia?.titolo.trim()) rinominaChat(cambia.id, cambia.titolo); setCambia(null); };
   const nuova = () => { nuovaChat(); vai('chat'); onScelta(); };
   return (
@@ -91,7 +91,7 @@ function ListaChat({ stretto, onScelta }: { stretto: boolean; onScelta: () => vo
             {cambia?.id === c.id ? <input autoFocus aria-label="Nome della chat" value={cambia.titolo} maxLength={60} onChange={(e) => setCambia({ id: c.id, titolo: e.target.value })} onBlur={salva} onKeyDown={(e) => { if (e.key === 'Enter') salva(); else if (e.key === 'Escape') setCambia(null); }} className="m-1 h-7 min-w-0 flex-1 rounded-lg border border-sky-500 bg-campo px-2 text-slate-100 focus:outline-none" />
               : via === c.id ? <div role="alertdialog" aria-label={`Eliminare ${nome}?`} className="flex h-9 flex-1 items-center gap-1 pl-[11px] pr-1"><span className="flex-1 truncate">Eliminarla?</span><button type="button" autoFocus onClick={() => { eliminaChat(c.id); setVia(null); }} className="rounded-lg px-2 py-1 font-medium text-red-300 hover:bg-red-500/10 cursor-pointer">Elimina</button><button type="button" onClick={() => setVia(null)} className="rounded-lg px-2 py-1 hover:bg-slate-700 cursor-pointer">No</button></div>
               : <>
-                <button type="button" aria-current={qui ? 'page' : undefined} title={`${nome}, con ${c.conChi === 'tutti' ? 'tutti' : c.conChi === GRUPPO ? 'chi lavora all\'obiettivo' : c.conChi}`} onClick={() => { apriChat(c.id); vai('chat'); onScelta(); }} className="flex h-9 min-w-0 flex-1 items-center gap-2.5 pl-[14px] pr-2 text-left cursor-pointer">
+                <button type="button" aria-current={qui ? 'page' : undefined} title={c.conChi === FRA ? `${nome}: si scrivono fra loro` : `${nome}, con ${c.conChi === 'tutti' ? 'tutti' : c.conChi === GRUPPO ? 'chi lavora all\'obiettivo' : c.conChi}`} onClick={() => { apriChat(c.id); vai('chat'); onScelta(); }} className="flex h-9 min-w-0 flex-1 items-center gap-2.5 pl-[14px] pr-2 text-left cursor-pointer">
                   <i aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${occupata === c.id ? 'animate-pulse' : ''}`} style={{ background: colore(c.conChi) }} /><span className={`truncate ${c.nuovi && !qui ? 'font-semibold text-slate-50' : ''}`}>{nome}</span>
                   {c.nuovi > 0 && c.id !== chatAperta && <b aria-label={`${c.nuovi} da leggere`} className="ml-auto rounded-full bg-sky-500 px-1.5 text-[11px] font-semibold leading-[17px] text-slate-950 group-focus-within/c:hidden group-hover/c:hidden">{c.nuovi}</b>}
                 </button>

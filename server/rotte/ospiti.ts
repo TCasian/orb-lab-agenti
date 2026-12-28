@@ -48,7 +48,7 @@ export const rotteOspiti: Rotta[] = [
   get('/api/ospiti/finestre', async () => ({ finestre: await finestreAperte() }), SOLO),
   // Le missioni: si danno, si fermano, si riprendono.
   post('/api/ospiti/missione', async ({ corpo }) => { const b = await corpo(), nome = String(b.a ?? ''), risultato = b.azione === 'ferma' ? fermaMissione(nome) : b.azione === 'riprendi' ? riprendiMissione(nome, Number(b.passi) || undefined) : affidaClaude(nome, String(b.testo ?? ''), 'Architetto', Number(b.passi) || undefined); if (/^NON |spento|non ha una missione/.test(risultato)) throw new ErroreHttp(400, risultato.replace(/^NON AFFIDATO: /, '')); return { risultato }; }, SOLO),
-  post('/api/ospiti/scrivi', async ({ corpo }) => { const { a, testo, chat, contesto } = await corpo(); if (!invitati().some((o) => o.nome === a)) throw new ErroreHttp(400, `${a} non è fra gli invitati`); if (!String(testo ?? '').trim()) throw new ErroreHttp(400, 'il messaggio è vuoto'); lasciaMessaggio(String(a), 'Architetto', String(testo).trim(), 8000, { chat: chat ? String(chat).slice(0, 60) : undefined, contesto: contesto ? String(contesto) : undefined }); return { ok: true }; }, SOLO),
+  post('/api/ospiti/scrivi', async ({ corpo }) => { const { a, testo, chat, contesto, privato } = await corpo(); if (!invitati().some((o) => o.nome === a)) throw new ErroreHttp(400, `${a} non è fra gli invitati`); if (!String(testo ?? '').trim()) throw new ErroreHttp(400, 'il messaggio è vuoto'); lasciaMessaggio(String(a), 'Architetto', String(testo).trim(), 8000, { chat: chat ? String(chat).slice(0, 60) : undefined, contesto: contesto ? String(contesto) : undefined, ...(typeof privato === 'boolean' ? { privato } : {}) }); return { ok: true }; }, SOLO),
   post('/api/ospiti/estensione', async ({ req, res, corpo }) => {
     if (!statoOspiti().acceso) throw new ErroreHttp(400, 'prima accendi gli inviti');
     const chi = nomeDa(await corpo()) ?? statoOspiti().ospiti[0]?.nome; if (!chi) throw new ErroreHttp(400, "non c'è nessun Claude invitato");
@@ -75,7 +75,7 @@ export const rotteOspiti: Rotta[] = [
       if (id && dati.tetto) segnaTetto(nome, Number(dati.tetto));
       if (id && (l.length || passo)) conta(nome, passo ? (missioneDi(nome)?.da === 'Obiettivo' ? 'obiettivo' : 'missioni') : l[0].da === 'Architetto' ? 'chat' : 'altri');
       if (id) staRispondendo(nome, l.length > 0 || Boolean(passo));
-      if (l[0]?.da === 'Architetto') mondo()?.chatDi.set(nome, l[0].chat);
+      if (l[0]?.da === 'Architetto') { mondo()?.chatDi.set(nome, l[0].chat); if (l.some((p) => p.privato)) mondo()?.inPrivato.add(nome); else mondo()?.inPrivato.delete(nome); }
       // Se si parla di lavoro l'isola resta fuori: niente strumento e niente regole, tutta l'attenzione va lì.
       const chiede = passo ? missioneDi(nome)?.testo ?? '' : l.map((p) => p.testo).join('\n'), senza = sceglieStrumenti(nome) && missioneDi(nome)?.da !== 'Isola' && quantoMondo(chiede, Boolean(passo), false, Object.keys(mondo()?.s.abitanti ?? {}).filter((n) => n !== nome && n !== 'Architetto')) === 'no' ? '[senza isola]\n' : '';
       if (guscio) {

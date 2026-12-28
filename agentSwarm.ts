@@ -166,6 +166,8 @@ export async function runAgent(
   stimulusFrom?: string,
   /** La chat da cui gli si parla: in ognuna ricorda solo ciò che si è detto lì. */
   chat?: string,
+  /** Risponde solo all'Architetto: gli altri agenti non lo leggono. */
+  privato = false,
 ): Promise<{ reply: string; message: SwarmMessage }> {
   const s = loadState(), filo = chat && chat !== 'prima' ? `${agentId}@${chat}` : agentId;
   const agent = s.agents.find(a => a.id === agentId);
@@ -173,7 +175,7 @@ export async function runAgent(
 
   // Costruisci contesto: messaggi recenti nella stanza + chi c'è
   const roomAgents = s.agents.filter(a => a.roomId === agent.roomId && a.active);
-  const recentMsgs = s.messages.filter(m => m.roomId === agent.roomId).slice(-20);
+  const recentMsgs = s.messages.filter(m => m.roomId === agent.roomId && m.to !== 'architetto').slice(-20);
 
   const othersDesc = roomAgents
     .filter(a => a.id !== agentId)
@@ -219,7 +221,7 @@ Resta sempre nel personaggio di ${agent.name} (${agent.role}): ${agent.personali
   saveState(ora);
 
   // Pubblica il messaggio nella stanza (la bacheca la scrive solo la vita autonoma, non la chat)
-  const msg = postMessage(agentId, 'tutti', reply, agent.roomId);
+  const msg = postMessage(agentId, privato ? 'architetto' : 'tutti', reply, agent.roomId);
 
   return { reply, message: msg };
 }

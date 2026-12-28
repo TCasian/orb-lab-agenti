@@ -219,10 +219,12 @@ export class Mondo {
   }
 
   // ── Raccontare ──
-  racconta(chi: string, testo: string, tipo?: Fatto['tipo']) { registra({ k: 'fatto', chi, testo: pulisci(testo, 300), tipo }); this.s.cronaca = [...this.s.cronaca, { t: new Date().toISOString(), chi, testo: testo.slice(0, 300), ...(tipo ? { tipo } : {}) }].slice(-160); this.cambia(); }
+  racconta(chi: string, testo: string, tipo?: Fatto['tipo'], fra?: string[]) { registra({ k: 'fatto', chi, testo: pulisci(testo, 300), tipo }); this.s.cronaca = [...this.s.cronaca, { t: new Date().toISOString(), chi, testo: testo.slice(0, 300), ...(tipo ? { tipo } : {}), ...(fra ? { fra } : {}) }].slice(-160); this.cambia(); }
   /** Una cosa che si può fare solo ogni tanto. Restituisce i minuti che mancano, o 0 se si può. */
   attesa(chiave: string, ms: number): number { const manca = (this.s.ultimi[chiave] ?? 0) + ms - Date.now(); if (manca > 0) return Math.ceil(manca / 60_000); this.s.ultimi[chiave] = Date.now(); return 0; }
 
+  /** A chi l'Architetto ha scritto in privato: la prossima risposta non è per la bacheca. */
+  readonly inPrivato = new Set<string>();
   private discorsi = new Map<string, number[]>();
   /** Due abitanti possono ancora scambiarsi una battuta? Ognuna costa una richiesta a un modello: sei ogni quarto d'ora, poi pausa. */
   conversa(a: string, b: string): boolean {
@@ -772,7 +774,7 @@ export class Mondo {
   /** Un messaggio che arriva nella chat dell'Architetto, anche se non è sull'isola. */
   /** Da quale chat arrivava ciò a cui un ospite sta rispondendo: la risposta torna lì. */
   chatDi = new Map<string, string | undefined>();
-  scriviGli(da: string, testo: string, dove: { chat?: string; chiede?: string; tipo?: PerTe['tipo']; verso?: string; file?: string[]; amico?: boolean; passato?: boolean } = {}) { registra({ k: 'parola', chi: da, a: dove.verso, testo: pulisci(testo, 500), chiede: dove.chiede ? true : undefined }); const chat = dove.chat ?? this.chatDi.get(da); this.s.perTe = [...this.s.perTe, { ...(chat ? { chat } : {}), ...(dove.chiede ? { chiede: dove.chiede.slice(0, 400) } : {}), ...(dove.tipo ? { tipo: dove.tipo } : {}), ...(dove.verso ? { verso: dove.verso } : {}), ...(dove.file?.length ? { file: dove.file } : {}), ...(dove.amico ? { amico: true } : {}), ...(dove.passato ? { passato: true } : {}), id: ++this.s.ultimoPerTe, t: new Date().toISOString(), da, colore: this.s.abitanti[da]?.colore ?? '#8b5cf6', testo: testo.slice(0, 6000) }].slice(-80); this.cambia(); }
+  scriviGli(da: string, testo: string, dove: { chat?: string; chiede?: string; tipo?: PerTe['tipo']; verso?: string; file?: string[]; amico?: boolean; passato?: boolean } = {}) { if (!dove.chat?.startsWith('fra:')) registra({ k: 'parola', chi: da, a: dove.verso, testo: pulisci(testo, 500), chiede: dove.chiede ? true : undefined }); const chat = dove.chat ?? this.chatDi.get(da); this.s.perTe = [...this.s.perTe, { ...(chat ? { chat } : {}), ...(dove.chiede ? { chiede: dove.chiede.slice(0, 400) } : {}), ...(dove.tipo ? { tipo: dove.tipo } : {}), ...(dove.verso ? { verso: dove.verso } : {}), ...(dove.file?.length ? { file: dove.file } : {}), ...(dove.amico ? { amico: true } : {}), ...(dove.passato ? { passato: true } : {}), id: ++this.s.ultimoPerTe, t: new Date().toISOString(), da, colore: this.s.abitanti[da]?.colore ?? '#8b5cf6', testo: testo.slice(0, 6000) }].slice(-80); this.cambia(); }
   consegnati(fino: number) { const n = this.s.perTe.length; this.s.perTe = this.s.perTe.filter((x) => x.id > fino); if (this.s.perTe.length !== n) this.cambia(); }
 
   // ── Per la pagina ──

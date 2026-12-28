@@ -190,3 +190,30 @@ export function faseLuna(d = new Date()): { fase: number; nome: string } {
 
 /** Un traguardo può essere lungo una pagina: sul tabellone va la prima frase. */
 export const primaFrase = (t: string) => { const f = t.split(/\n|(?<=[.!?])\s/).map((x) => x.trim()).find(Boolean) ?? ''; return f.replace(/[.:]$/, ''); };
+
+// ── Chi può leggere che cosa ──
+type Detto = { role?: string; a?: string; agentName?: string; amico?: boolean };
+/** A chi è scritto un messaggio della persona. Senza destinatario è per Orb. */
+const destinatari = (m: Detto) => (m.a ?? 'Orb').split(', ');
+const solo = (m: Detto) => { const l = destinatari(m); return l.length === 1 && !['tutti', 'gruppo'].includes(l[0]) ? l[0] : null; };
+/**
+ * Con chi è privato un messaggio, oltre alla persona; null se lo leggono tutti. Scritto a uno solo resta fra loro due, e così la
+ * risposta. Se da quando ha parlato l'ultima volta gli è arrivato anche solo un messaggio privato, la risposta si tiene privata:
+ * meglio nascondere una frase di troppo che raccontarne una.
+ */
+export function privatoCon(l: Detto[], i: number): string | null {
+  const m = l[i]; if (m.amico) return null; if (m.role === 'user') return solo(m);
+  const chi = m.agentName ?? 'Orb'; let ultimo: string | null | undefined;
+  for (let j = i - 1; j >= 0; j--) {
+    const x = l[j]; if (x.amico) continue;
+    if (x.role !== 'user') { if ((x.agentName ?? 'Orb') === chi && ultimo !== undefined) break; continue; }
+    if (!destinatari(x).includes(chi) && !destinatari(x).includes('tutti')) continue;
+    const s = solo(x); if (s) return s; ultimo ??= null;
+  }
+  return null;
+}
+/** I messaggi di una chat che `chi` può sapere: quelli di tutti, e i suoi. */
+export const visibiliA = <T extends Detto>(l: T[], chi: string): T[] => l.filter((_, i) => { const p = privatoCon(l, i); return !p || p === chi; });
+/** Lo si dice a chi riceve il messaggio, perché si regoli. */
+export const IN_PRIVATO = "[In privato: l'Architetto lo scrive solo a te, e la tua risposta la legge solo lui. Gli altri non vedono né la domanda né la risposta. Non raccontarla, a meno che te lo chieda lui.]";
+export const DAVANTI_A_TUTTI = "[Davanti a tutti: l'Architetto lo scrive a più persone, e la tua risposta la leggono anche loro.]";
